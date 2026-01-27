@@ -53,6 +53,12 @@
             <pre><code>curl https://api.zoneval.com/zipcodes/05409011/stats \
                 --header 'x-api-key: rsp-key-f104e7f027a911f085d92b946cc40296' \
                 --header 'x-api-secret: rsp-secret-f8b6889627a911f08acb9f00a62cb4b4'</code></pre>
+            <p>A Zoneval é periodicamente atualizada, e antes da atualização finalizar, 
+                a versão em atualização é disponibilizada para consulta em /latest</p>
+            <p>Exemplo da versão "latest" incompleta:</p>
+            <pre><code>curl https://api.zoneval.com/zipcodes/05409011/stats/latest \
+                --header 'x-api-key: rsp-key-f104e7f027a911f085d92b946cc40296' \
+                --header 'x-api-secret: rsp-secret-f8b6889627a911f08acb9f00a62cb4b4'</code></pre>
         </section>
 
         <section id="params" class="docs-section">
