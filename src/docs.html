@@ -30,19 +30,43 @@
             <h2>Requisição</h2>
             <p>As requisições seguem o seguinte formato</p>
             <p>Inclua os seguintes headers em todas requisições:</p>
-            <pre><code>curl {{var:zoneval_api_host}}/zipcodes/$CEP_BUSCADO/stats \
+            <pre><code>curl {{var:zoneval_api_host}}/zipcodes/$CEP_BUSCADO/stats/latest \
                 --header 'x-api-key: $API_KEY' \
                 --header 'x-api-secret: $API_SECRET'</code></pre>
             <p>Exemplo:</p>
-            <pre><code>curl {{var:zoneval_api_host}}/zipcodes/05409011/stats \
-                --header 'x-api-key: rsp-key-f104e7f027a911f085d92b946cc40296' \
-                --header 'x-api-secret: rsp-secret-f8b6889627a911f08acb9f00a62cb4b4'</code></pre>
-            <p>A Zoneval é periodicamente atualizada, e antes da atualização finalizar, 
-                a versão em atualização é disponibilizada para consulta em /latest</p>
-            <p>Exemplo da versão "latest" incompleta:</p>
             <pre><code>curl {{var:zoneval_api_host}}/zipcodes/05409011/stats/latest \
                 --header 'x-api-key: rsp-key-f104e7f027a911f085d92b946cc40296' \
                 --header 'x-api-secret: rsp-secret-f8b6889627a911f08acb9f00a62cb4b4'</code></pre>
+        </section>
+
+        <section id="request" class="docs-section">
+            <h2>Dados disponíveis</h2>
+            <table class="param-table">
+                <thead>
+                    <tr>
+                        <th>Path</th>
+                        <th>Descrição</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>/zipcodes/$CEP_BUSCADO/stats</td>
+                        <td>Dados estatísticos coletados em Maio de 2025</td>
+                    </tr>
+                    <tr>
+                        <td>/zipcodes/$CEP_BUSCADO/stats/202505</td>
+                        <td>Dados estatísticos coletados em Maio de 2025 (mesmo que o PATH anterior)</td>
+                    </tr>
+                    <tr>
+                        <td>/zipcodes/$CEP_BUSCADO/stats/202602</td>
+                        <td>Dados estatísticos coletados em Fevereiro de 2026 (29% a mais de informações)</td>
+                    </tr>
+                    <tr>
+                        <td>/zipcodes/$CEP_BUSCADO/stats/latest</td>
+                        <td>Versão mais recente dos dados coletados, instável e mutável, não recomendável para machine learning</td>
+                    </tr>
+                </tbody>
+            </table>
         </section>
 
         <section id="params" class="docs-section">
