@@ -5,12 +5,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{var:header_title}} - Confirmação de pagamento</title>
-    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="{{var:zoneval_path}}css/style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Source+Code+Pro&display=swap"
         rel="stylesheet">
-    <script src="../js/script.js"></script>
+    <script src="{{var:zoneval_path}}js/script.js"></script>
 </head>
 
 <body>
@@ -25,7 +25,7 @@
             <!-- Pagamento não localizado -->
             <div id="state-notfound" class="status-state" hidden>
                 <p>Pedido não encontrado. Verifique o link ou contrate um plano novamente.</p>
-                <a href="../contratar.html" class="btn btn-secondary">Voltar para contratação</a>
+                <a href="{{var:zoneval_path}}contratar.html" class="btn btn-secondary">Voltar para contratação</a>
             </div>
 
             <!-- Aguardando/processando pagamento -->
@@ -57,7 +57,7 @@
             <!-- Pagamento recusado -->
             <div id="state-failed" class="status-state" hidden>
                 <p>O pagamento não foi concluído. Por favor, tente novamente.</p>
-                <a href="../contratar.html" class="btn btn-primary">Voltar para contratação</a>
+                <a href="{{var:zoneval_path}}contratar.html" class="btn btn-primary">Voltar para contratação</a>
             </div>
         </section>
     </main>

@@ -4,7 +4,9 @@ import os
 VARS = {
     "zoneval_path": "/",
     "header_title": "zoneval",
-    "zoneval_api_host": "https://api.zoneval.com",
+    # ZONEVAL_API_HOST overrides the API host, e.g. for local builds:
+    #   ZONEVAL_API_HOST=http://localhost:8080 python build.py  (see make build-local)
+    "zoneval_api_host": os.environ.get("ZONEVAL_API_HOST", "https://api.zoneval.com"),
 }
 
 
