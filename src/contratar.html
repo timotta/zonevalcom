@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{var:header_title}} - Contratar plano</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="js/script.js"></script>
+</head>
+
+<body>
+    {{include:docs/_header.html}}
+
+    <main class="container">
+        <section class="contact">
+            <div class="section-header">
+                <h2>Contratar plano</h2>
+                <p id="plano-descricao">Plano selecionado: até 6 requisições por minuto</p>
+            </div>
+
+            <form id="contratar-form" class="contact-form" novalidate>
+                <div class="form-group">
+                    <label>Prazo do contrato:</label>
+                    <div class="duration-options">
+                        <label class="duration-option"><input type="radio" name="duration_months" value="3"> 3 meses</label>
+                        <label class="duration-option"><input type="radio" name="duration_months" value="6"> 6 meses (−5%)</label>
+                        <label class="duration-option"><input type="radio" name="duration_months" value="12" checked> 12 meses (−10%)</label>
+                        <label class="duration-option"><input type="radio" name="duration_months" value="24"> 24 meses (−20%)</label>
+                    </div>
+                </div>
+
+                <div class="form-group price-summary">
+                    <p>Mensalidade: <strong id="preco-mensal"></strong></p>
+                    <p>Total: <strong id="preco-total"></strong></p>
+                </div>
+
+                <div class="form-group">
+                    <label for="f-name">Nome:</label>
+                    <input type="text" id="f-name" name="name">
+                </div>
+                <div class="form-group">
+                    <label for="f-cpf_cnpj">CPF/CNPJ:</label>
+                    <input type="text" id="f-cpf_cnpj" name="cpf_cnpj">
+                </div>
+                <div class="form-group">
+                    <label for="f-email">Email:</label>
+                    <input type="email" id="f-email" name="email">
+                </div>
+                <div class="form-group">
+                    <label for="f-phone_number">Telefone:</label>
+                    <input type="text" id="f-phone_number" name="phone_number">
+                </div>
+                <div class="form-group">
+                    <label for="f-cep">CEP:</label>
+                    <input type="text" id="f-cep" name="cep">
+                </div>
+                <div class="form-group">
+                    <label for="f-street">Rua:</label>
+                    <input type="text" id="f-street" name="street">
+                </div>
+                <div class="form-group">
+                    <label for="f-neighborhood">Bairro:</label>
+                    <input type="text" id="f-neighborhood" name="neighborhood">
+                </div>
+                <div class="form-group">
+                    <label for="f-number">Número:</label>
+                    <input type="text" id="f-number" name="number">
+                </div>
+                <div class="form-group">
+                    <label for="f-complement">Complemento (opcional):</label>
+                    <input type="text" id="f-complement" name="complement">
+                </div>
+
+                <p id="form-error" class="form-error" hidden></p>
+                <button type="submit" class="btn btn-primary" id="submit-btn">Ir para o pagamento</button>
+            </form>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-container">
+            <p align="center">&copy; 2025 timotta. Todos os direitos reservados.</p>
+        </div>
+    </footer>
+
+    <script>
+        const MONTHLY_CENTS = { 6: 3999, 30: 5999, 120: 8999, 1200: 12999, 6000: 15999 };
+        const DISCOUNT_PCT = { 3: 0, 6: 5, 12: 10, 24: 20 };
+
+        function formatBRL(cents) {
+            return 'R$ ' + (cents / 100).toFixed(2).replace('.', ',');
+        }
+
+        function selectedPlano() {
+            const params = new URLSearchParams(window.location.search);
+            const p = parseInt(params.get('plano'), 10);
+            return MONTHLY_CENTS.hasOwnProperty(p) ? p : 6;
+        }
+
+        function selectedMonths() {
+            const checked = document.querySelector('input[name="duration_months"]:checked');
+            return parseInt(checked.value, 10);
+        }
+
+        function updatePrice() {
+            const plano = selectedPlano();
+            const months = selectedMonths();
+            const monthly = MONTHLY_CENTS[plano];
+            const total = Math.round(monthly * months * (100 - DISCOUNT_PCT[months]) / 100);
+            document.getElementById('preco-mensal').textContent = formatBRL(monthly);
+            document.getElementById('preco-total').textContent = formatBRL(total) + ' (' + months + ' meses)';
+        }
+
+        function showError(msg) {
+            const el = document.getElementById('form-error');
+            el.textContent = msg;
+            el.hidden = false;
+        }
+
+        function hideError() {
+            document.getElementById('form-error').hidden = true;
+        }
+
+        document.querySelectorAll('input[name="duration_months"]').forEach(function (radio) {
+            radio.addEventListener('change', updatePrice);
+        });
+
+        document.getElementById('contratar-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            hideError();
+
+            const required = ['name', 'cpf_cnpj', 'email', 'phone_number', 'cep', 'street', 'neighborhood', 'number'];
+            const labels = {
+                name: 'Nome', cpf_cnpj: 'CPF/CNPJ', email: 'Email', phone_number: 'Telefone',
+                cep: 'CEP', street: 'Rua', neighborhood: 'Bairro', number: 'Número'
+            };
+            const data = {};
+            for (const field of required) {
+                const value = document.getElementById('f-' + field).value.trim();
+                if (!value) {
+                    showError('Preencha o campo obrigatório: ' + labels[field] + '.');
+                    return;
+                }
+                data[field] = value;
+            }
+            data.complement = document.getElementById('f-complement').value.trim();
+            data.plan_limit = selectedPlano();
+            data.duration_months = selectedMonths();
+
+            const btn = document.getElementById('submit-btn');
+            btn.disabled = true;
+            btn.textContent = 'Enviando...';
+
+            fetch('{{var:zoneval_api_host}}/orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            }).then(function (response) {
+                return response.json().then(function (body) {
+                    if (response.ok) {
+                        window.location.href = body.url;
+                    } else {
+                        showError('Erro ao criar pedido: ' + ((body && (body.error || body.message)) || 'erro desconhecido'));
+                        btn.disabled = false;
+                        btn.textContent = 'Ir para o pagamento';
+                    }
+                });
+            }).catch(function () {
+                showError('Erro ao criar pedido: falha de comunicação com o servidor.');
+                btn.disabled = false;
+                btn.textContent = 'Ir para o pagamento';
+            });
+        });
+
+        const plano = selectedPlano();
+        document.getElementById('plano-descricao').textContent = 'Plano selecionado: até ' + plano + ' requisições por minuto';
+        prepareMenu();
+        updatePrice();
+    </script>
+</body>
+
+</html>

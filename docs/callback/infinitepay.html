@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>zoneval - Confirmação de pagamento</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Source+Code+Pro&display=swap"
+        rel="stylesheet">
+    <script src="../js/script.js"></script>
+</head>
+
+<body>
+    <!-- start docs/_header.html --><header class="header">
+    <div class="container header-container">
+        <a href="/" class="logo">
+            <!-- Placeholder for Logo Icon -->
+            <img src="images/logo-smaller.png" alt="zoneval" />
+        </a>
+        <nav class="nav">
+            <a href="/#casosdeuso">casos de uso</a>
+            <a href="/#caracteristicas">características</a>
+            <a href="/#exemplo">exemplo</a>
+            <a href="/docs.html">documentação</a>
+            <a href="/#pricing">planos</a>
+            <a href="/#contact">contato</a>
+        </nav>
+        <button class="mobile-nav-toggle" aria-label="Toggle navigation">☰</button>
+    </div>
+</header><!-- end docs/_header.html -->
+
+    <main class="container">
+        <section class="contact">
+            <div class="section-header">
+                <h2>Status do pedido</h2>
+            </div>
+
+            <!-- Pagamento não localizado -->
+            <div id="state-notfound" class="status-state" hidden>
+                <p>Pedido não encontrado. Verifique o link ou contrate um plano novamente.</p>
+                <a href="../contratar.html" class="btn btn-secondary">Voltar para contratação</a>
+            </div>
+
+            <!-- Aguardando/processando pagamento -->
+            <div id="state-processing" class="status-state" hidden>
+                <p id="processing-text">Pagamento em processamento. Verificando em instantes...</p>
+                <p>Guarde o endereço desta página: é por aqui que você receberá suas credenciais de API.</p>
+                <button id="recheck-btn" class="btn btn-primary" onclick="restartPolling()">Verificar novamente</button>
+            </div>
+
+            <!-- Pagamento aprovado -->
+            <div id="state-paid" class="status-state" hidden>
+                <p id="plano-resumo"></p>
+                <div class="form-group credential">
+                    <label>API Key:</label>
+                    <code class="credential-value" id="cred-key"></code>
+                    <button class="btn btn-secondary copy-btn" data-target="cred-key">Copiar</button>
+                </div>
+                <div class="form-group credential">
+                    <label>API Secret:</label>
+                    <code class="credential-value" id="cred-secret"></code>
+                    <button class="btn btn-secondary copy-btn" data-target="cred-secret">Copiar</button>
+                </div>
+                <p id="api-key-notice"></p>
+                <p class="warning"><strong>Atenção:</strong> estas credenciais ficam visíveis <strong>somente por 24
+                        horas neste endereço</strong> e <strong>nunca serão enviadas por e-mail</strong>. Salve este
+                    link agora!</p>
+            </div>
+
+            <!-- Pagamento recusado -->
+            <div id="state-failed" class="status-state" hidden>
+                <p>O pagamento não foi concluído. Por favor, tente novamente.</p>
+                <a href="../contratar.html" class="btn btn-primary">Voltar para contratação</a>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-container">
+            <p align="center">&copy; 2025 timotta. Todos os direitos reservados.</p>
+        </div>
+    </footer>
+
+    <script>
+        const MAX_ATTEMPTS = 30;
+        const POLL_INTERVAL_MS = 3000;
+
+        let pollTimer = null;
+        let attempts = 0;
+
+        function orderId() {
+            return new URLSearchParams(window.location.search).get('order_id');
+        }
+
+        function showState(id) {
+            ['state-notfound', 'state-processing', 'state-paid', 'state-failed'].forEach(function (s) {
+                document.getElementById(s).hidden = (s !== id);
+            });
+        }
+
+        function buildStatusUrl() {
+            const params = new URLSearchParams(window.location.search);
+            const extra = new URLSearchParams();
+            ['order_nsu', 'transaction_nsu', 'slug'].forEach(function (k) {
+                const v = params.get(k);
+                if (v) extra.set(k, v);
+            });
+            let url = 'https://api.zoneval.com/orders/' + params.get('order_id');
+            if (extra.toString()) url += '?' + extra.toString();
+            return url;
+        }
+
+        function formatBRL(cents) {
+            return 'R$ ' + (cents / 100).toFixed(2).replace('.', ',');
+        }
+
+        function poll() {
+            attempts++;
+            fetch(buildStatusUrl()).then(function (response) {
+                if (response.status === 404) {
+                    showState('state-notfound');
+                    return null;
+                }
+                return response.json().then(function (order) {
+                    if (order.status === 'paid' && order.api_key) {
+                        document.getElementById('plano-resumo').textContent =
+                            'Plano: até ' + order.plan_limit + ' requisições por minuto, ' +
+                            order.duration_months + ' meses, total ' + formatBRL(order.price_cents) + '.';
+                        document.getElementById('cred-key').textContent = order.api_key;
+                        document.getElementById('cred-secret').textContent = order.api_secret || '';
+                        document.getElementById('api-key-notice').textContent = order.api_key_notice || '';
+                        showState('state-paid');
+                    } else if (order.status === 'failed') {
+                        showState('state-failed');
+                    } else if (attempts >= MAX_ATTEMPTS) {
+                        document.getElementById('processing-text').textContent =
+                            'Pagamento em processamento. Isso pode levar alguns minutos.';
+                        return;
+                    } else {
+                        pollTimer = setTimeout(poll, POLL_INTERVAL_MS);
+                    }
+                });
+            }).catch(function () {
+                if (attempts < MAX_ATTEMPTS) {
+                    pollTimer = setTimeout(poll, POLL_INTERVAL_MS);
+                }
+            });
+        }
+
+        function restartPolling() {
+            if (pollTimer) clearTimeout(pollTimer);
+            attempts = 0;
+            document.getElementById('processing-text').textContent =
+                'Pagamento em processamento. Verificando em instantes...';
+            poll();
+        }
+
+        document.querySelectorAll('.copy-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const text = document.getElementById(btn.dataset.target).textContent;
+                navigator.clipboard.writeText(text).then(function () {
+                    btn.textContent = 'Copiado!';
+                    setTimeout(function () { btn.textContent = 'Copiar'; }, 2000);
+                });
+            });
+        });
+
+        prepareMenu();
+
+        if (!orderId()) {
+            showState('state-notfound');
+        } else {
+            poll();
+        }
+    </script>
+</body>
+
+</html>
