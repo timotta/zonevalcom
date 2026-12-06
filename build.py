@@ -1,5 +1,11 @@
 import shutil
 import os
+import sys
+
+# Output directory: `python build.py [out-dir]` (default "docs", the GitHub
+# Pages artifact). Local builds use "docs-local" so docs/ is never touched
+# by non-production output (see make build-local).
+OUT_DIR = sys.argv[1] if len(sys.argv) > 1 else "docs"
 
 VARS = {
     "zoneval_path": "/",
@@ -49,5 +55,5 @@ def do_dir(dir_name):
 
 
 if __name__ == "__main__":
-    shutil.copytree("src", "docs", dirs_exist_ok=True)
-    do_dir("docs")
+    shutil.copytree("src", OUT_DIR, dirs_exist_ok=True)
+    do_dir(OUT_DIR)
