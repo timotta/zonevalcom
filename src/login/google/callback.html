@@ -98,7 +98,7 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ code: code, state: state, nonce: nonce })
             }).then(function (response) {
-                }).then(function (body) {
+                return response.json().then(function (body) {
                     sessionStorage.removeItem(NONCE_KEY);
                     if (response.ok && body.token && body.user) {
                         sessionStorage.setItem(TOKEN_KEY, body.token);
@@ -106,7 +106,8 @@
                         showState('state-success');
                         const returnTo = sessionStorage.getItem('login_return_to');
                         sessionStorage.removeItem('login_return_to');
-                        window.location.href = returnTo || '{{var:zoneval_path}}contratar.html';
+                        // sem destino explícito (ex.: login pelo menu), cai na Minha Conta
+                        window.location.href = returnTo || '{{var:zoneval_path}}conta.html';
                     } else {
                         finishWithError(body && body.error ? body.error : 'unknown');
                     }

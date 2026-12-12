@@ -26,6 +26,7 @@
             <a href="/docs.html">documentação</a>
             <a href="/#pricing">planos</a>
             <a href="/#contact">contato</a>
+            <a href="/conta.html" id="login-menu-link">Entrar</a>
         </nav>
         <button class="mobile-nav-toggle" aria-label="Toggle navigation">☰</button>
     </div>
@@ -299,6 +300,8 @@
         }
 
         document.getElementById('google-login-btn').addEventListener('click', function () {
+            // volta para esta página (com o plano na URL) após o login
+            sessionStorage.setItem('login_return_to', window.location.href);
             const nonce = (window.crypto && crypto.randomUUID)
                 ? crypto.randomUUID()
                 : String(Math.random()) + String(Date.now());
