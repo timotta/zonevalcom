@@ -28,6 +28,22 @@
                 <p id="login-error" class="form-error" hidden></p>
             </div>
 
+            <div id="change-plan-section" hidden>
+                <div class="form-group">
+                    <p id="change-identity"></p>
+                    <p id="current-plan-info"></p>
+                </div>
+                <div class="form-group">
+                    <label>Upgrade:</label>
+                    <div id="upgrade-options"></div>
+                </div>
+                <div class="form-group">
+                    <label>Adicionar tempo ao plano atual:</label>
+                    <div id="extend-options"></div>
+                </div>
+                <p id="change-error" class="form-error" hidden></p>
+            </div>
+
             <form id="contratar-form" class="contact-form" novalidate hidden>
                 <div class="form-group">
                     <p id="identity-info"></p>
@@ -263,6 +279,7 @@
         function showLogin(message) {
             document.getElementById('contratar-form').hidden = true;
             document.getElementById('login-section').hidden = false;
+            document.getElementById('change-plan-section').hidden = true;
             const errorEl = document.getElementById('login-error');
             if (message) {
                 errorEl.textContent = message;
@@ -270,8 +287,10 @@
             }
         }
 
-        function showForm(user) {
+        // primeira contratação: sem plano ativo, mostra a tabela/formulário
+        function showFirstPurchaseForm(user) {
             document.getElementById('login-section').hidden = true;
+            document.getElementById('change-plan-section').hidden = true;
             document.getElementById('contratar-form').hidden = false;
             document.getElementById('identity-info').textContent =
                 'Contratando como: ' + user.name + ' (' + user.email + ')';
@@ -280,6 +299,128 @@
             emailInput.readOnly = true;
             const nameInput = document.getElementById('f-name');
             if (!nameInput.value) nameInput.value = user.name;
+            updatePrice();
+        }
+
+        // cliente com plano ativo: upgrade (pro-rata) e adicionar tempo
+        function showChangePlan(user, orders) {
+            document.getElementById('login-section').hidden = true;
+            document.getElementById('contratar-form').hidden = true;
+            document.getElementById('change-plan-section').hidden = false;
+            document.getElementById('change-identity').textContent =
+                'Logado como: ' + user.name + ' (' + user.email + ')';
+
+            const current = orders[0]; // pedido pago mais recente = plano atual
+            const currentLimit = current.plan_limit;
+            const days = remainingDays(current.valid_until);
+            document.getElementById('current-plan-info').textContent =
+                'Plano atual: até ' + currentLimit + ' RPM · válida até ' + formatDate(current.valid_until) +
+                ' (' + days + ' dia' + (days === 1 ? '' : 's') + ' restante' + (days === 1 ? '' : 's') + ')';
+
+            const upgradeBox = document.getElementById('upgrade-options');
+            const extendBox = document.getElementById('extend-options');
+            upgradeBox.innerHTML = '';
+            extendBox.innerHTML = '';
+
+            // 999 é o plano de teste local: nunca aparece como opção de upgrade
+            const tiers = Object.keys(MONTHLY_CENTS).map(Number)
+                .filter(function (tier) { return tier !== 999; })
+                .sort(function (a, b) { return a - b; });
+            tiers.forEach(function (tier) {
+                const card = document.createElement('div');
+                card.className = 'plan-change-card';
+                if (tier === currentLimit) {
+                    card.textContent = 'Até ' + tier + ' RPM — plano atual';
+                    card.classList.add('plan-current');
+                } else if (tier < currentLimit) {
+                    card.textContent = 'Até ' + tier + ' RPM — downgrade não disponível';
+                    card.classList.add('plan-disabled');
+                } else {
+                    const price = upgradePriceCents(currentLimit, tier, days);
+                    card.textContent = 'Upgrade para até ' + tier + ' RPM — ' +
+                        formatBRL(price) + ' (mantém a validade)';
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'btn btn-primary';
+                    btn.textContent = 'Contratar upgrade';
+                    btn.addEventListener('click', function () {
+                        changePlanPost('/plan/upgrade', { target_plan_limit: tier });
+                    });
+                    card.appendChild(document.createElement('br'));
+                    card.appendChild(btn);
+                }
+                upgradeBox.appendChild(card);
+            });
+
+            [3, 6, 12, 24].forEach(function (months) {
+                const total = Math.round(
+                    MONTHLY_CENTS[currentLimit] * months * (100 - DISCOUNT_PCT[months]) / 100
+                );
+                const newValid = new Date(current.valid_until);
+                newValid.setMonth(newValid.getMonth() + months);
+                const card = document.createElement('div');
+                card.className = 'plan-change-card';
+                card.textContent = '+' + months + ' meses (' + DISCOUNT_PCT[months] +
+                    '% off) — ' + formatBRL(total) + ' · nova validade: ' +
+                    newValid.toLocaleDateString('pt-BR');
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'btn btn-primary';
+                btn.textContent = 'Adicionar ' + months + ' meses';
+                btn.addEventListener('click', function () {
+                    changePlanPost('/plan/extend', { duration_months: months });
+                });
+                card.appendChild(document.createElement('br'));
+                card.appendChild(btn);
+                extendBox.appendChild(card);
+            });
+        }
+
+        function remainingDays(validUntil) {
+            return Math.max(0, Math.ceil((new Date(validUntil) - Date.now()) / 86400000));
+        }
+
+        function formatDate(iso) {
+            return new Date(iso).toLocaleDateString('pt-BR');
+        }
+
+        function clearSession() {
+            sessionStorage.removeItem(TOKEN_KEY);
+            sessionStorage.removeItem(USER_KEY);
+        }
+
+        function upgradePriceCents(currentLimit, targetLimit, days) {
+            const diff = MONTHLY_CENTS[targetLimit] - MONTHLY_CENTS[currentLimit];
+            if (diff <= 0) return null;
+            return Math.max(100, Math.round(diff * days / 30));
+        }
+
+        function changePlanPost(path, body) {
+            const errorEl = document.getElementById('change-error');
+            errorEl.hidden = true;
+            fetch('{{var:zoneval_api_host}}' + path, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + sessionStorage.getItem(TOKEN_KEY)
+                },
+                body: JSON.stringify(body)
+            }).then(function (response) {
+                return response.json().then(function (respBody) {
+                    if (response.ok && respBody.url) {
+                        window.location.href = respBody.url;
+                    } else if (response.status === 401) {
+                        clearSession();
+                        showLogin('Sua sessão expirou. Entre com o Google novamente.');
+                    } else {
+                        errorEl.textContent = (respBody && (respBody.error || respBody.message)) || 'erro';
+                        errorEl.hidden = false;
+                    }
+                });
+            }).catch(function () {
+                errorEl.textContent = 'Falha de comunicação com o servidor.';
+                errorEl.hidden = false;
+            });
         }
 
         document.getElementById('google-login-btn').addEventListener('click', function () {
@@ -305,10 +446,20 @@
                 if (!response.ok) throw new Error('session invalid');
                 return response.json();
             }).then(function (user) {
-                showForm(user);
+                return fetch('{{var:zoneval_api_host}}/my/orders', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                }).then(function (response) {
+                    if (!response.ok) throw new Error('orders fetch failed');
+                    return response.json().then(function (orders) {
+                        if (orders.length) {
+                            showChangePlan(user, orders);
+                        } else {
+                            showFirstPurchaseForm(user);
+                        }
+                    });
+                });
             }).catch(function () {
-                sessionStorage.removeItem(TOKEN_KEY);
-                sessionStorage.removeItem(USER_KEY);
+                clearSession();
                 showLogin();
             });
         })();

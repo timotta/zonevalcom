@@ -60,6 +60,12 @@
                     <a href="{{var:zoneval_path}}conta.html">Minha Conta</a>.</p>
             </div>
 
+            <!-- Plano alterado (upgrade / extensão) -->
+            <div id="state-changed" class="status-state" hidden>
+                <p id="changed-text"></p>
+                <a href="{{var:zoneval_path}}conta.html" class="btn btn-primary">Abrir Minha Conta</a>
+            </div>
+
             <!-- Pagamento recusado -->
             <div id="state-failed" class="status-state" hidden>
                 <p>O pagamento não foi concluído. Por favor, tente novamente.</p>
@@ -98,7 +104,7 @@
 
         function showState(id) {
             ['state-loading', 'state-login', 'state-processing', 'state-paid',
-                'state-failed', 'state-notfound'].forEach(function (s) {
+                'state-changed', 'state-failed', 'state-notfound'].forEach(function (s) {
                     document.getElementById(s).hidden = (s !== id);
                 });
         }
@@ -148,7 +154,17 @@
                     return null;
                 }
                 return response.json().then(function (order) {
-                    if (order.status === 'paid' && order.api_key) {
+                    if (order.status === 'paid' && order.kind === 'upgrade') {
+                        document.getElementById('changed-text').textContent =
+                            'Plano atualizado: até ' + order.plan_limit +
+                            ' requisições por minuto. Suas credenciais continuam as mesmas.';
+                        showState('state-changed');
+                    } else if (order.status === 'paid' && order.kind === 'extend') {
+                        document.getElementById('changed-text').textContent =
+                            'Plano estendido: +' + order.duration_months +
+                            ' meses. Suas credenciais continuam as mesmas.';
+                        showState('state-changed');
+                    } else if (order.status === 'paid' && order.api_key) {
                         showPaid(order);
                     } else if (order.status === 'failed') {
                         showState('state-failed');
