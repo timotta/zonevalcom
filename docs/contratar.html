@@ -48,7 +48,11 @@
                 <div class="form-group">
                     <p id="identity-info"></p>
                 </div>
-                <div class="form-group">
+                <div class="form-group" id="plano-select-section" hidden>
+                    <label for="plano-select">Plano:</label>
+                    <select id="plano-select"></select>
+                </div>
+                <div class="form-group" id="duration-group">
                     <label>Prazo do contrato:</label>
                     <div class="duration-options">
                         <label class="duration-option"><input type="radio" name="duration_months" value="3"> 3 meses</label>
@@ -115,18 +119,34 @@
     <script>
         const MONTHLY_CENTS = { 6: 3999, 30: 5999, 120: 8999, 1200: 12999, 6000: 15999 };
         const DISCOUNT_PCT = { 3: 0, 6: 5, 12: 10, 24: 20 };
+        // plano de teste local (R$ 1,00 / 1 mês): só aparece rodando em
+        // localhost; em produção o backend também rejeita (LOCAL_PLANS_ENABLED)
+        const LOCAL_HOSTS = ['localhost', '127.0.0.1', '0.0.0.0', '::1'];
+        const IS_LOCAL = LOCAL_HOSTS.includes(window.location.hostname) ||
+            window.location.hostname.endsWith('.localhost');
+        if (IS_LOCAL) MONTHLY_CENTS[999] = 100;
         const TOKEN_KEY = 'zoneval_token';
         const USER_KEY = 'zoneval_user';
         const NONCE_KEY = 'oauth_nonce';
+        const PLANO_KEY = 'zoneval_plano';
 
         function formatBRL(cents) {
             return 'R$ ' + (cents / 100).toFixed(2).replace('.', ',');
         }
 
         function selectedPlano() {
+            const select = document.getElementById('plano-select');
+            if (IS_LOCAL && select && select.value) {
+                return parseInt(select.value, 10);
+            }
+            // 1. querystring (home "Contratar" button) wins
             const params = new URLSearchParams(window.location.search);
             const p = parseInt(params.get('plano'), 10);
-            return MONTHLY_CENTS.hasOwnProperty(p) ? p : 6;
+            if (MONTHLY_CENTS.hasOwnProperty(p)) return p;
+            // 2. plano escolhido antes do login (Google não preserva a query
+            // no redirect de volta)
+            const stored = parseInt(sessionStorage.getItem(PLANO_KEY), 10);
+            return MONTHLY_CENTS.hasOwnProperty(stored) ? stored : 6;
         }
 
         function selectedMonths() {
@@ -136,11 +156,14 @@
 
         function updatePrice() {
             const plano = selectedPlano();
-            const months = selectedMonths();
+            const isTest = plano === 999;
+            document.getElementById('duration-group').hidden = isTest;
+            const months = isTest ? 1 : selectedMonths();
             const monthly = MONTHLY_CENTS[plano];
-            const total = Math.round(monthly * months * (100 - DISCOUNT_PCT[months]) / 100);
+            const total = isTest ? monthly : Math.round(monthly * months * (100 - DISCOUNT_PCT[months]) / 100);
             document.getElementById('preco-mensal').textContent = formatBRL(monthly);
-            document.getElementById('preco-total').textContent = formatBRL(total) + ' (' + months + ' meses)';
+            document.getElementById('preco-total').textContent =
+                formatBRL(total) + ' (' + months + (isTest ? ' mês)' : ' meses)');
         }
 
         function showError(msg) {
@@ -177,7 +200,8 @@
             }
             data.complement = document.getElementById('f-complement').value.trim();
             data.plan_limit = selectedPlano();
-            data.duration_months = selectedMonths();
+            // the R$ 1,00 test plan has no duration selector: always 1 month
+            data.duration_months = data.plan_limit === 999 ? 1 : selectedMonths();
 
             const btn = document.getElementById('submit-btn');
             btn.disabled = true;
@@ -215,7 +239,40 @@
         });
 
         const plano = selectedPlano();
-        document.getElementById('plano-descricao').textContent = 'Plano selecionado: até ' + plano + ' requisições por minuto';
+        sessionStorage.setItem(PLANO_KEY, String(plano));
+
+        function updatePlanoDescricao() {
+            const current = selectedPlano();
+            document.getElementById('plano-descricao').textContent = current === 999
+                ? 'Plano selecionado: TESTE local - R$ 1,00 por 1 mês'
+                : 'Plano selecionado: até ' + current + ' requisições por minuto';
+        }
+
+        // selector de planos (local): permite escolher o plano de teste sem
+        // editar a URL; em produção a seção nem existe
+        (function initPlanoSelect() {
+            if (!IS_LOCAL) return;
+            const section = document.getElementById('plano-select-section');
+            const select = document.getElementById('plano-select');
+            Object.keys(MONTHLY_CENTS).forEach(function (limit) {
+                const tier = parseInt(limit, 10);
+                const option = document.createElement('option');
+                option.value = limit;
+                option.textContent = tier === 999
+                    ? 'TESTE local (R$ 1,00 / 1 mês)'
+                    : 'Até ' + tier + ' RPM';
+                select.appendChild(option);
+            });
+            select.value = String(plano);
+            section.hidden = false;
+            select.addEventListener('change', function () {
+                sessionStorage.setItem(PLANO_KEY, select.value);
+                updatePlanoDescricao();
+                updatePrice();
+            });
+        })();
+
+        updatePlanoDescricao();
         prepareMenu();
         updatePrice();
 
