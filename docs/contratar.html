@@ -38,7 +38,16 @@
                 <p id="plano-descricao">Plano selecionado: até 6 requisições por minuto</p>
             </div>
 
-            <form id="contratar-form" class="contact-form" novalidate>
+            <div id="login-section">
+                <p>Para contratar um plano, entre com sua conta Google:</p>
+                <button type="button" class="btn btn-primary" id="google-login-btn">Entrar com Google</button>
+                <p id="login-error" class="form-error" hidden></p>
+            </div>
+
+            <form id="contratar-form" class="contact-form" novalidate hidden>
+                <div class="form-group">
+                    <p id="identity-info"></p>
+                </div>
                 <div class="form-group">
                     <label>Prazo do contrato:</label>
                     <div class="duration-options">
@@ -106,6 +115,9 @@
     <script>
         const MONTHLY_CENTS = { 6: 3999, 30: 5999, 120: 8999, 1200: 12999, 6000: 15999 };
         const DISCOUNT_PCT = { 3: 0, 6: 5, 12: 10, 24: 20 };
+        const TOKEN_KEY = 'zoneval_token';
+        const USER_KEY = 'zoneval_user';
+        const NONCE_KEY = 'oauth_nonce';
 
         function formatBRL(cents) {
             return 'R$ ' + (cents / 100).toFixed(2).replace('.', ',');
@@ -173,12 +185,22 @@
 
             fetch('https://api.zoneval.com/orders', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + sessionStorage.getItem(TOKEN_KEY)
+                },
                 body: JSON.stringify(data)
             }).then(function (response) {
                 return response.json().then(function (body) {
                     if (response.ok) {
                         window.location.href = body.url;
+                    } else if (response.status === 401) {
+                        sessionStorage.removeItem(TOKEN_KEY);
+                        sessionStorage.removeItem(USER_KEY);
+                        showError('Sua sessão expirou. Entre com o Google novamente.');
+                        showLogin();
+                        btn.disabled = false;
+                        btn.textContent = 'Ir para o pagamento';
                     } else {
                         showError('Erro ao criar pedido: ' + ((body && (body.error || body.message)) || 'erro desconhecido'));
                         btn.disabled = false;
@@ -196,6 +218,57 @@
         document.getElementById('plano-descricao').textContent = 'Plano selecionado: até ' + plano + ' requisições por minuto';
         prepareMenu();
         updatePrice();
+
+        function showLogin(message) {
+            document.getElementById('contratar-form').hidden = true;
+            document.getElementById('login-section').hidden = false;
+            const errorEl = document.getElementById('login-error');
+            if (message) {
+                errorEl.textContent = message;
+                errorEl.hidden = false;
+            }
+        }
+
+        function showForm(user) {
+            document.getElementById('login-section').hidden = true;
+            document.getElementById('contratar-form').hidden = false;
+            document.getElementById('identity-info').textContent =
+                'Contratando como: ' + user.name + ' (' + user.email + ')';
+            const emailInput = document.getElementById('f-email');
+            emailInput.value = user.email;
+            emailInput.readOnly = true;
+            const nameInput = document.getElementById('f-name');
+            if (!nameInput.value) nameInput.value = user.name;
+        }
+
+        document.getElementById('google-login-btn').addEventListener('click', function () {
+            const nonce = (window.crypto && crypto.randomUUID)
+                ? crypto.randomUUID()
+                : String(Math.random()) + String(Date.now());
+            sessionStorage.setItem(NONCE_KEY, nonce);
+            window.location.href = 'https://api.zoneval.com/auth/google/start?nonce=' + encodeURIComponent(nonce);
+        });
+
+        // restores an existing session; without one the login gate stays up
+        (function restoreSession() {
+            const token = sessionStorage.getItem(TOKEN_KEY);
+            if (!token) {
+                showLogin();
+                return;
+            }
+            fetch('https://api.zoneval.com/auth/me', {
+                headers: { 'Authorization': 'Bearer ' + token }
+            }).then(function (response) {
+                if (!response.ok) throw new Error('session invalid');
+                return response.json();
+            }).then(function (user) {
+                showForm(user);
+            }).catch(function () {
+                sessionStorage.removeItem(TOKEN_KEY);
+                sessionStorage.removeItem(USER_KEY);
+                showLogin();
+            });
+        })();
     </script>
 </body>
 
