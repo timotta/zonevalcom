@@ -22,17 +22,23 @@
                 <h2>Status do pedido</h2>
             </div>
 
-            <!-- Pagamento não localizado -->
-            <div id="state-notfound" class="status-state" hidden>
-                <p>Pedido não encontrado. Verifique o link ou contrate um plano novamente.</p>
-                <a href="{{var:zoneval_path}}contratar.html" class="btn btn-secondary">Voltar para contratação</a>
+            <!-- Confirmando o pagamento -->
+            <div id="state-loading" class="status-state">
+                <div class="loading-spinner"></div>
+                <p>Confirmando seu pagamento...</p>
+            </div>
+
+            <!-- Login necessário -->
+            <div id="state-login" class="status-state" hidden>
+                <p>Entre com o Google para ver as credenciais deste pedido.</p>
+                <button id="login-btn" class="btn btn-primary">Entrar com Google</button>
             </div>
 
             <!-- Aguardando/processando pagamento -->
             <div id="state-processing" class="status-state" hidden>
-                <p id="processing-text">Pagamento em processamento. Verificando em instantes...</p>
-                <p>Guarde o endereço desta página: é por aqui que você receberá suas credenciais de API.</p>
-                <button id="recheck-btn" class="btn btn-primary" onclick="restartPolling()">Verificar novamente</button>
+                <p id="processing-text">O pagamento pode levar alguns minutos para ser confirmado.</p>
+                <p>Guarde o endereço desta página: suas credenciais aparecem aqui assim que confirmarmos.</p>
+                <button id="recheck-btn" class="btn btn-primary">Verificar novamente</button>
             </div>
 
             <!-- Pagamento aprovado -->
@@ -45,19 +51,26 @@
                 </div>
                 <div class="form-group credential">
                     <label>API Secret:</label>
-                    <code class="credential-value" id="cred-secret"></code>
+                    <code class="credential-value" id="cred-secret" data-real=""></code>
+                    <button class="btn btn-secondary reveal-btn" data-target="cred-secret">Mostrar</button>
                     <button class="btn btn-secondary copy-btn" data-target="cred-secret">Copiar</button>
                 </div>
                 <p id="api-key-notice"></p>
-                <p class="warning"><strong>Atenção:</strong> estas credenciais ficam visíveis <strong>somente por 24
-                        horas neste endereço</strong> e <strong>nunca serão enviadas por e-mail</strong>. Salve este
-                    link agora!</p>
+                <p>Você pode criar novas credenciais e gerenciar as existentes na sua
+                    <a href="{{var:zoneval_path}}conta.html">Minha Conta</a>.</p>
             </div>
 
             <!-- Pagamento recusado -->
             <div id="state-failed" class="status-state" hidden>
                 <p>O pagamento não foi concluído. Por favor, tente novamente.</p>
                 <a href="{{var:zoneval_path}}contratar.html" class="btn btn-primary">Voltar para contratação</a>
+            </div>
+
+            <!-- Pedido não localizado -->
+            <div id="state-notfound" class="status-state" hidden>
+                <p>Pedido não encontrado com esta conta. Verifique se você entrou com o Google
+                    usado na contratação.</p>
+                <a href="{{var:zoneval_path}}contratar.html" class="btn btn-secondary">Voltar para contratação</a>
             </div>
         </section>
     </main>
@@ -71,6 +84,10 @@
     <script>
         const MAX_ATTEMPTS = 30;
         const POLL_INTERVAL_MS = 3000;
+        const TOKEN_KEY = 'zoneval_token';
+        const NONCE_KEY = 'oauth_nonce';
+        const RETURN_TO_KEY = 'login_return_to';
+        const SECRET_MASK = '••••••••••••';
 
         let pollTimer = null;
         let attempts = 0;
@@ -80,9 +97,10 @@
         }
 
         function showState(id) {
-            ['state-notfound', 'state-processing', 'state-paid', 'state-failed'].forEach(function (s) {
-                document.getElementById(s).hidden = (s !== id);
-            });
+            ['state-loading', 'state-login', 'state-processing', 'state-paid',
+                'state-failed', 'state-notfound'].forEach(function (s) {
+                    document.getElementById(s).hidden = (s !== id);
+                });
         }
 
         function buildStatusUrl() {
@@ -101,28 +119,41 @@
             return 'R$ ' + (cents / 100).toFixed(2).replace('.', ',');
         }
 
+        function showPaid(order) {
+            document.getElementById('plano-resumo').textContent =
+                'Plano: até ' + order.plan_limit + ' requisições por minuto, ' +
+                order.duration_months + ' meses, total ' + formatBRL(order.price_cents) + '.';
+            document.getElementById('cred-key').textContent = order.api_key;
+            const secretEl = document.getElementById('cred-secret');
+            secretEl.dataset.real = order.api_secret || '';
+            secretEl.textContent = SECRET_MASK;
+            document.getElementById('api-key-notice').textContent =
+                'Guarde suas credenciais: elas também ficam disponíveis na sua Minha Conta.';
+            showState('state-paid');
+        }
+
         function poll() {
             attempts++;
-            fetch(buildStatusUrl()).then(function (response) {
+            const token = sessionStorage.getItem(TOKEN_KEY);
+            const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
+
+            fetch(buildStatusUrl(), { headers: headers }).then(function (response) {
+                if (response.status === 401) {
+                    // sem login (ou sessão expirada): credenciais são só do dono
+                    showState('state-login');
+                    return null;
+                }
                 if (response.status === 404) {
                     showState('state-notfound');
                     return null;
                 }
                 return response.json().then(function (order) {
                     if (order.status === 'paid' && order.api_key) {
-                        document.getElementById('plano-resumo').textContent =
-                            'Plano: até ' + order.plan_limit + ' requisições por minuto, ' +
-                            order.duration_months + ' meses, total ' + formatBRL(order.price_cents) + '.';
-                        document.getElementById('cred-key').textContent = order.api_key;
-                        document.getElementById('cred-secret').textContent = order.api_secret || '';
-                        document.getElementById('api-key-notice').textContent = order.api_key_notice || '';
-                        showState('state-paid');
+                        showPaid(order);
                     } else if (order.status === 'failed') {
                         showState('state-failed');
                     } else if (attempts >= MAX_ATTEMPTS) {
-                        document.getElementById('processing-text').textContent =
-                            'Pagamento em processamento. Isso pode levar alguns minutos.';
-                        return;
+                        showState('state-processing');
                     } else {
                         pollTimer = setTimeout(poll, POLL_INTERVAL_MS);
                     }
@@ -130,6 +161,8 @@
             }).catch(function () {
                 if (attempts < MAX_ATTEMPTS) {
                     pollTimer = setTimeout(poll, POLL_INTERVAL_MS);
+                } else {
+                    showState('state-processing');
                 }
             });
         }
@@ -137,18 +170,39 @@
         function restartPolling() {
             if (pollTimer) clearTimeout(pollTimer);
             attempts = 0;
-            document.getElementById('processing-text').textContent =
-                'Pagamento em processamento. Verificando em instantes...';
+            showState('state-loading');
             poll();
         }
 
+        document.getElementById('recheck-btn').addEventListener('click', restartPolling);
+
+        document.getElementById('login-btn').addEventListener('click', function () {
+            sessionStorage.setItem(RETURN_TO_KEY, window.location.href);
+            const nonce = (window.crypto && crypto.randomUUID)
+                ? crypto.randomUUID()
+                : String(Math.random()) + String(Date.now());
+            sessionStorage.setItem(NONCE_KEY, nonce);
+            window.location.href = '{{var:zoneval_api_host}}/auth/google/start?nonce=' + encodeURIComponent(nonce);
+        });
+
         document.querySelectorAll('.copy-btn').forEach(function (btn) {
             btn.addEventListener('click', function () {
-                const text = document.getElementById(btn.dataset.target).textContent;
+                const el = document.getElementById(btn.dataset.target);
+                const text = el.dataset.real || el.textContent;
                 navigator.clipboard.writeText(text).then(function () {
                     btn.textContent = 'Copiado!';
                     setTimeout(function () { btn.textContent = 'Copiar'; }, 2000);
                 });
+            });
+        });
+
+        document.querySelectorAll('.reveal-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const el = document.getElementById(btn.dataset.target);
+                const revealed = el.dataset.revealed === 'true';
+                el.dataset.revealed = revealed ? 'false' : 'true';
+                el.textContent = revealed ? SECRET_MASK : el.dataset.real;
+                btn.textContent = revealed ? 'Mostrar' : 'Ocultar';
             });
         });
 

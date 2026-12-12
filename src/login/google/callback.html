@@ -98,13 +98,15 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ code: code, state: state, nonce: nonce })
             }).then(function (response) {
-                return response.json().then(function (body) {
+                }).then(function (body) {
                     sessionStorage.removeItem(NONCE_KEY);
                     if (response.ok && body.token && body.user) {
                         sessionStorage.setItem(TOKEN_KEY, body.token);
                         sessionStorage.setItem('zoneval_user', JSON.stringify(body.user));
                         showState('state-success');
-                        window.location.href = '{{var:zoneval_path}}contratar.html';
+                        const returnTo = sessionStorage.getItem('login_return_to');
+                        sessionStorage.removeItem('login_return_to');
+                        window.location.href = returnTo || '{{var:zoneval_path}}contratar.html';
                     } else {
                         finishWithError(body && body.error ? body.error : 'unknown');
                     }

@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>zoneval - Minha conta</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Source+Code+Pro&display=swap"
+        rel="stylesheet">
+    <script src="/js/script.js"></script>
+</head>
+
+<body>
+    <!-- start src/_header.html --><header class="header">
+    <div class="container header-container">
+        <a href="/" class="logo">
+            <!-- Placeholder for Logo Icon -->
+            <img src="/images/logo-smaller.png" alt="zoneval" />
+        </a>
+        <nav class="nav">
+            <a href="/#casosdeuso">casos de uso</a>
+            <a href="/#caracteristicas">características</a>
+            <a href="/#exemplo">exemplo</a>
+            <a href="/docs.html">documentação</a>
+            <a href="/#pricing">planos</a>
+            <a href="/#contact">contato</a>
+        </nav>
+        <button class="mobile-nav-toggle" aria-label="Toggle navigation">☰</button>
+    </div>
+</header><!-- end src/_header.html -->
+
+    <main class="container">
+        <section class="contact">
+            <div class="section-header">
+                <h2>Minha conta</h2>
+                <p id="identity-info"></p>
+            </div>
+
+            <!-- Sem sessão: pede login -->
+            <div id="state-login" class="status-state">
+                <p>Entre com o Google para acessar suas credenciais e planos.</p>
+                <button id="login-btn" class="btn btn-primary">Entrar com Google</button>
+            </div>
+
+            <!-- Carregando -->
+            <div id="state-loading" class="status-state" hidden>
+                <div class="loading-spinner"></div>
+                <p>Carregando sua conta...</p>
+            </div>
+
+            <div id="account-content" hidden>
+                <button id="logout-btn" class="btn btn-secondary">Sair</button>
+
+                <div class="section-header">
+                    <h3>Seus planos</h3>
+                </div>
+                <div id="orders-list"></div>
+
+                <div class="section-header">
+                    <h3>Suas credenciais</h3>
+                </div>
+                <div id="credentials-list"></div>
+
+                <p id="account-error" class="form-error" hidden></p>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-container">
+            <p align="center">&copy; 2025 timotta. Todos os direitos reservados.</p>
+        </div>
+    </footer>
+
+    <script>
+        const TOKEN_KEY = 'zoneval_token';
+        const USER_KEY = 'zoneval_user';
+        const NONCE_KEY = 'oauth_nonce';
+        const RETURN_TO_KEY = 'login_return_to';
+        const SECRET_MASK = '••••••••••••';
+
+        function token() {
+            return sessionStorage.getItem(TOKEN_KEY);
+        }
+
+        function clearSession() {
+            sessionStorage.removeItem(TOKEN_KEY);
+            sessionStorage.removeItem(USER_KEY);
+        }
+
+        function showLogin() {
+            document.getElementById('state-login').hidden = false;
+            document.getElementById('state-loading').hidden = true;
+            document.getElementById('account-content').hidden = true;
+        }
+
+        function showLoading() {
+            document.getElementById('state-login').hidden = true;
+            document.getElementById('state-loading').hidden = false;
+            document.getElementById('account-content').hidden = true;
+        }
+
+        function showAccount(user) {
+            document.getElementById('state-login').hidden = true;
+            document.getElementById('state-loading').hidden = true;
+            document.getElementById('account-content').hidden = false;
+            document.getElementById('identity-info').textContent =
+                user.name + ' (' + user.email + ')';
+        }
+
+        function showError(message) {
+            const el = document.getElementById('account-error');
+            el.textContent = message;
+            el.hidden = false;
+        }
+
+        function apiGet(path) {
+            return fetch('https://api.zoneval.com' + path, {
+                headers: { 'Authorization': 'Bearer ' + token() }
+            }).then(function (response) {
+                if (response.status === 401) throw new Error('unauthorized');
+                return response.json().then(function (body) {
+                    if (!response.ok) throw new Error(body.error || body.message || 'erro');
+                    return body;
+                });
+            });
+        }
+
+        function formatDate(iso) {
+            return new Date(iso).toLocaleDateString('pt-BR');
+        }
+
+        function credentialCard(credential) {
+            const div = document.createElement('div');
+            div.className = 'form-group credential';
+
+            const keyLabel = document.createElement('label');
+            keyLabel.textContent = 'API Key:';
+            const keyValue = document.createElement('code');
+            keyValue.className = 'credential-value';
+            keyValue.textContent = credential.api_key;
+            div.appendChild(keyLabel);
+            div.appendChild(keyValue);
+
+            const secretLabel = document.createElement('label');
+            secretLabel.textContent = 'API Secret:';
+            const secretValue = document.createElement('code');
+            secretValue.className = 'credential-value';
+            secretValue.dataset.real = credential.api_secret;
+            secretValue.textContent = SECRET_MASK;
+            div.appendChild(secretLabel);
+            div.appendChild(secretValue);
+
+            const meta = document.createElement('p');
+            meta.textContent = 'Até ' + credential.plan_limit + ' RPM · válida até ' +
+                (credential.valid_until ? formatDate(credential.valid_until) : '-') +
+                ' · criada em ' + formatDate(credential.created_at);
+            div.appendChild(meta);
+
+            const actions = document.createElement('div');
+            actions.className = 'credential-actions';
+
+            const reveal = document.createElement('button');
+            reveal.className = 'btn btn-secondary reveal-btn';
+            reveal.textContent = 'Mostrar';
+            reveal.addEventListener('click', function () {
+                const revealed = secretValue.dataset.revealed === 'true';
+                secretValue.dataset.revealed = revealed ? 'false' : 'true';
+                secretValue.textContent = revealed ? SECRET_MASK : secretValue.dataset.real;
+                reveal.textContent = revealed ? 'Mostrar' : 'Ocultar';
+            });
+
+            const copy = document.createElement('button');
+            copy.className = 'btn btn-secondary copy-btn';
+            copy.textContent = 'Copiar secret';
+            copy.addEventListener('click', function () {
+                const text = secretValue.dataset.real || secretValue.textContent;
+                navigator.clipboard.writeText(text).then(function () {
+                    copy.textContent = 'Copiado!';
+                    setTimeout(function () { copy.textContent = 'Copiar secret'; }, 2000);
+                });
+            });
+
+            const del = document.createElement('button');
+            del.className = 'btn btn-secondary delete-btn';
+            del.textContent = 'Excluir';
+            del.addEventListener('click', function () {
+                if (!window.confirm('Excluir esta credencial? Ela para de funcionar imediatamente.')) return;
+                fetch('https://api.zoneval.com/my/credentials/' + credential.api_key, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + token() }
+                }).then(function (response) {
+                    if (response.status === 401) {
+                        clearSession();
+                        showLogin();
+                        return;
+                    }
+                    loadAccount();
+                }).catch(function () {
+                    showError('Falha de comunicação com o servidor.');
+                });
+            });
+
+            actions.appendChild(reveal);
+            actions.appendChild(copy);
+            actions.appendChild(del);
+            div.appendChild(actions);
+            return div;
+        }
+
+        function renderOrders(orders) {
+            const list = document.getElementById('orders-list');
+            list.innerHTML = '';
+            if (!orders.length) {
+                const p = document.createElement('p');
+                p.textContent = 'Nenhum plano contratado ainda. ' +
+                    'Confira nossos planos em contratar.html.';
+                list.appendChild(p);
+                return;
+            }
+            orders.forEach(function (order) {
+                const div = document.createElement('div');
+                div.className = 'form-group';
+                div.textContent = 'Até ' + order.plan_limit + ' RPM · ' +
+                    order.duration_months + ' meses · ' +
+                    (order.valid_until
+                        ? 'válida até ' + formatDate(order.valid_until)
+                        : 'validade a definir');
+                list.appendChild(div);
+            });
+        }
+
+        function renderCredentials(credentials, orders) {
+            const list = document.getElementById('credentials-list');
+            list.innerHTML = '';
+            const orderById = {};
+            orders.forEach(function (order) { orderById[order.id] = order; });
+
+            if (!credentials.length) {
+                const p = document.createElement('p');
+                p.textContent = 'Nenhuma credencial ativa. Crie uma abaixo de um dos seus planos.';
+                list.appendChild(p);
+            }
+
+            credentials.forEach(function (credential) {
+                const wrapper = document.createElement('div');
+                const order = orderById[credential.order_id];
+                const title = document.createElement('p');
+                title.textContent = order
+                    ? 'Plano: até ' + order.plan_limit + ' RPM'
+                    : 'Plano: até ' + credential.plan_limit + ' RPM';
+                wrapper.appendChild(title);
+                wrapper.appendChild(credentialCard(credential));
+                list.appendChild(wrapper);
+            });
+
+            // create button per paid order
+            orders.forEach(function (order) {
+                const button = document.createElement('button');
+                button.className = 'btn btn-primary create-btn';
+                button.textContent = 'Criar credencial (até ' + order.plan_limit + ' RPM)';
+                button.addEventListener('click', function () {
+                    fetch('https://api.zoneval.com/my/credentials', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': 'Bearer ' + token()
+                        },
+                        body: JSON.stringify({ order_id: order.id })
+                    }).then(function (response) {
+                        if (response.status === 401) {
+                            clearSession();
+                            showLogin();
+                            return null;
+                        }
+                        return response.json().then(function (body) {
+                            if (response.status === 201) {
+                                loadAccount();
+                            } else {
+                                showError((body && (body.error || body.message)) || 'erro');
+                            }
+                            return null;
+                        });
+                    }).catch(function () {
+                        showError('Falha de comunicação com o servidor.');
+                    });
+                });
+                list.appendChild(button);
+            });
+        }
+
+        function loadAccount() {
+            showLoading();
+            Promise.all([
+                apiGet('/auth/me'),
+                apiGet('/my/orders'),
+                apiGet('/my/credentials')
+            ]).then(function (results) {
+                showAccount(results[0]);
+                renderOrders(results[1]);
+                renderCredentials(results[2], results[1]);
+            }).catch(function (e) {
+                if (e && e.message === 'unauthorized') {
+                    clearSession();
+                    showLogin('Sua sessão expirou. Entre novamente.');
+                } else {
+                    showLogin('Não foi possível carregar sua conta agora. Tente novamente.');
+                }
+            });
+        }
+
+        document.getElementById('login-btn').addEventListener('click', function () {
+            sessionStorage.setItem(RETURN_TO_KEY, window.location.href);
+            const nonce = (window.crypto && crypto.randomUUID)
+                ? crypto.randomUUID()
+                : String(Math.random()) + String(Date.now());
+            sessionStorage.setItem(NONCE_KEY, nonce);
+            window.location.href = 'https://api.zoneval.com/auth/google/start?nonce=' + encodeURIComponent(nonce);
+        });
+
+        document.getElementById('logout-btn').addEventListener('click', function () {
+            clearSession();
+            window.location.href = '/';
+        });
+
+        prepareMenu();
+
+        if (!token()) {
+            showLogin();
+        } else {
+            loadAccount();
+        }
+    </script>
+</body>
+
+</html>
