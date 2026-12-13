@@ -39,11 +39,7 @@
                 <button id="logout-btn" class="btn btn-secondary">Sair</button>
 
                 <div id="pending-section" class="status-state" hidden>
-                    <p id="pending-text"></p>
-                    <div class="credential-actions">
-                        <button id="pay-btn" class="btn btn-primary">Concluir pagamento</button>
-                        <button id="cancel-btn" class="btn btn-secondary">Cancelar pedido</button>
-                    </div>
+                    <div id="pending-list"></div>
                     <p class="warning">O link de pagamento continua válido: se você pagar
                         depois de cancelar, o plano ainda será ativado.</p>
                 </div>
@@ -332,35 +328,61 @@
 
         function renderPlan(plan) {
             const pendingSection = document.getElementById('pending-section');
-            const pending = plan.pending_order;
+            const pendings = plan.pending_orders || [];
 
-            if (pending) {
-                // pagamento em aberto: sem upgrade/extensão até resolver
-                document.getElementById('pending-text').textContent =
-                    pendingDescription(pending) + ' — ' +
-                    (pending.checkout_url
-                        ? 'R$ ' + (pending.price_cents / 100).toFixed(2).replace('.', ',')
-                        : '') +
-                    ' (pedido de ' + formatDate(pending.created_at) + ')';
-                document.getElementById('pay-btn').onclick = function () {
-                    window.location.href = pending.checkout_url;
-                };
-                document.getElementById('cancel-btn').onclick = function () {
-                    if (!window.confirm('Cancelar este pedido?')) return;
-                    fetch('{{var:zoneval_api_host}}/my/orders/' + pending.order_id + '/cancel', {
-                        method: 'POST',
-                        headers: { 'Authorization': 'Bearer ' + token() }
-                    }).then(function (response) {
-                        if (response.status === 401) {
-                            clearSession();
-                            showLogin();
-                            return;
-                        }
-                        loadAccount();
-                    }).catch(function () {
-                        showError('Falha de comunicação com o servidor.');
+            if (pendings.length > 0) {
+                // pagamentos em aberto: sem upgrade/extensão até resolver
+                const list = document.getElementById('pending-list');
+                list.innerHTML = '';
+                pendings.forEach(function (pending) {
+                    const card = document.createElement('div');
+                    card.className = 'form-group pending-order';
+                    card.textContent = pendingDescription(pending) + ' — ' +
+                        (pending.checkout_url
+                            ? 'R$ ' + (pending.price_cents / 100).toFixed(2).replace('.', ',')
+                            : '') +
+                        ' (pedido de ' + formatDate(pending.created_at) + ')';
+
+                    const actions = document.createElement('div');
+                    actions.className = 'credential-actions';
+
+                    if (pending.checkout_url) {
+                        const pay = document.createElement('button');
+                        pay.type = 'button';
+                        pay.className = 'btn btn-primary';
+                        pay.textContent = 'Concluir pagamento';
+                        pay.addEventListener('click', function () {
+                            window.location.href = pending.checkout_url;
+                        });
+                        actions.appendChild(pay);
+                    }
+
+                    const cancel = document.createElement('button');
+                    cancel.type = 'button';
+                    cancel.className = 'btn btn-secondary';
+                    cancel.textContent = 'Cancelar pedido';
+                    cancel.addEventListener('click', function () {
+                        if (!window.confirm('Cancelar este pedido?')) return;
+                        fetch('{{var:zoneval_api_host}}/my/orders/' + pending.order_id + '/cancel', {
+                            method: 'POST',
+                            headers: { 'Authorization': 'Bearer ' + token() }
+                        }).then(function (response) {
+                            if (response.status === 401) {
+                                clearSession();
+                                showLogin();
+                                return;
+                            }
+                            loadAccount();
+                        }).catch(function () {
+                            showError('Falha de comunicação com o servidor.');
+                        });
                     });
-                };
+                    actions.appendChild(cancel);
+
+                    card.appendChild(document.createElement('br'));
+                    card.appendChild(actions);
+                    list.appendChild(card);
+                });
                 pendingSection.hidden = false;
                 document.getElementById('plan-change-header').hidden = true;
                 document.getElementById('plan-change-options').hidden = true;
