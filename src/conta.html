@@ -38,10 +38,24 @@
             <div id="account-content" hidden>
                 <button id="logout-btn" class="btn btn-secondary">Sair</button>
 
-                <div class="section-header">
+                <div id="pending-section" class="status-state" hidden>
+                    <p id="pending-text"></p>
+                    <div class="credential-actions">
+                        <button id="pay-btn" class="btn btn-primary">Concluir pagamento</button>
+                        <button id="cancel-btn" class="btn btn-secondary">Cancelar pedido</button>
+                    </div>
+                    <p class="warning">O link de pagamento continua válido: se você pagar
+                        depois de cancelar, o plano ainda será ativado.</p>
+                </div>
+
+                <div class="section-header" id="plan-header">
                     <h3>Seu plano</h3>
                 </div>
                 <div id="plan-info"></div>
+                <div class="section-header" id="plan-change-header" hidden>
+                    <h3>Alterar plano</h3>
+                </div>
+                <div id="plan-change-options" hidden></div>
 
                 <div class="section-header">
                     <h3>Suas credenciais</h3>
@@ -66,6 +80,10 @@
         const NONCE_KEY = 'oauth_nonce';
         const RETURN_TO_KEY = 'login_return_to';
         const SECRET_MASK = '••••••••••••';
+        // espelho da tabela de preços (plans.rs no backend), incluindo os
+        // tiers de teste local (1/2 RPM) para a prévia de upgrade/extensão
+        const MONTHLY_CENTS = { 1: 100, 2: 200, 6: 3999, 30: 5999, 120: 8999, 1200: 12999, 6000: 15999 };
+        const DISCOUNT_PCT = { 3: 0, 6: 5, 12: 10, 24: 20 };
 
         function token() {
             return sessionStorage.getItem(TOKEN_KEY);
@@ -116,6 +134,109 @@
 
         function formatDate(iso) {
             return new Date(iso).toLocaleDateString('pt-BR');
+        }
+
+        function formatBRL(cents) {
+            return 'R$ ' + (cents / 100).toFixed(2).replace('.', ',');
+        }
+
+        function remainingDays(validUntil) {
+            return Math.max(0, Math.ceil((new Date(validUntil) - Date.now()) / 86400000));
+        }
+
+        function upgradePriceCents(currentLimit, targetLimit, days) {
+            // espelho da fórmula do backend (plans::upgrade_charge_cents):
+            // diferença diária entre tiers, mínimo R$ 1,00
+            const diff = MONTHLY_CENTS[targetLimit] - MONTHLY_CENTS[currentLimit];
+            if (diff <= 0) return null;
+            return Math.max(100, Math.round(diff * days / 30));
+        }
+
+        function postPlanChange(path, body) {
+            fetch('{{var:zoneval_api_host}}' + path, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + token()
+                },
+                body: JSON.stringify(body)
+            }).then(function (response) {
+                if (response.status === 401) {
+                    clearSession();
+                    showLogin();
+                    return null;
+                }
+                return response.json().then(function (respBody) {
+                    if (response.ok && respBody.url) {
+                        window.location.href = respBody.url;
+                    } else {
+                        showError((respBody && (respBody.error || respBody.message)) || 'erro');
+                    }
+                    return null;
+                });
+            }).catch(function () {
+                showError('Falha de comunicação com o servidor.');
+            });
+        }
+
+        function renderPlanChangeCards(plan) {
+            // só sem pedido pendente: enquanto houver pagamento em aberto,
+            // upgrade/extensão ficam indisponíveis
+            const currentLimit = plan.plan_limit;
+            const days = remainingDays(plan.valid_until);
+            const box = document.getElementById('plan-change-options');
+            box.innerHTML = '';
+
+            const tiers = Object.keys(MONTHLY_CENTS).map(Number)
+                .filter(function (tier) { return tier !== 1 && tier !== 2; })
+                .sort(function (a, b) { return a - b; });
+            tiers.forEach(function (tier) {
+                const card = document.createElement('div');
+                card.className = 'form-group';
+                const tierLabel = tier <= 2
+                    ? 'TESTE ' + tier + ' RPM (R$ ' +
+                      (MONTHLY_CENTS[tier] / 100).toFixed(2).replace('.', ',') + '/mês)'
+                    : 'Até ' + tier + ' RPM';
+                if (tier <= currentLimit) {
+                    card.textContent = tierLabel + ' — plano atual ou inferior (downgrade não disponível)';
+                } else {
+                    const price = upgradePriceCents(currentLimit, tier, days);
+                    card.textContent = 'Upgrade para ' + tierLabel + ' — ' + formatBRL(price) +
+                        ' (mantém a validade)';
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'btn btn-primary';
+                    btn.textContent = 'Contratar upgrade';
+                    btn.addEventListener('click', function () {
+                        postPlanChange('/plan/upgrade', { target_plan_limit: tier });
+                    });
+                    card.appendChild(document.createElement('br'));
+                    card.appendChild(btn);
+                }
+                box.appendChild(card);
+            });
+
+            [3, 6, 12, 24].forEach(function (months) {
+                const total = Math.round(
+                    MONTHLY_CENTS[currentLimit] * months * (100 - DISCOUNT_PCT[months]) / 100
+                );
+                const newValid = new Date(plan.valid_until);
+                newValid.setMonth(newValid.getMonth() + months);
+                const card = document.createElement('div');
+                card.className = 'form-group';
+                card.textContent = '+' + months + ' meses (' + DISCOUNT_PCT[months] +
+                    '% off) — ' + formatBRL(total) + ' · nova validade: ' +
+                    newValid.toLocaleDateString('pt-BR');
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'btn btn-primary';
+                btn.textContent = 'Adicionar ' + months + ' meses';
+                btn.addEventListener('click', function () {
+                    postPlanChange('/plan/extend', { duration_months: months });
+                });
+                card.appendChild(document.createElement('br'));
+                box.appendChild(card);
+            });
         }
 
         function credentialCard(credential) {
@@ -196,7 +317,62 @@
             return div;
         }
 
+        function pendingDescription(pending) {
+            if (pending.kind === 'upgrade') {
+                return 'Upgrade para até ' + pending.plan_limit + ' RPM';
+            }
+            if (pending.kind === 'extend') {
+                return 'Extensão do plano: +' + pending.duration_months + ' meses';
+            }
+            return 'Contratação: até ' + pending.plan_limit + ' RPM por ' +
+                pending.duration_months + ' meses';
+        }
+
         function renderPlan(plan) {
+            const pendingSection = document.getElementById('pending-section');
+            const pending = plan.pending_order;
+            const alterar = document.getElementById('alterar-plano-link');
+
+            if (pending) {
+                // pagamento em aberto: sem upgrade/extensão até resolver
+                document.getElementById('pending-text').textContent =
+                    pendingDescription(pending) + ' — ' +
+                    (pending.checkout_url
+                        ? 'R$ ' + (pending.price_cents / 100).toFixed(2).replace('.', ',')
+                        : '') +
+                    ' (pedido de ' + formatDate(pending.created_at) + ')';
+                document.getElementById('pay-btn').onclick = function () {
+                    window.location.href = pending.checkout_url;
+                };
+                document.getElementById('cancel-btn').onclick = function () {
+                    if (!window.confirm('Cancelar este pedido?')) return;
+                    fetch('{{var:zoneval_api_host}}/my/orders/' + pending.order_id + '/cancel', {
+                        method: 'POST',
+                        headers: { 'Authorization': 'Bearer ' + token() }
+                    }).then(function (response) {
+                        if (response.status === 401) {
+                            clearSession();
+                            showLogin();
+                            return;
+                        }
+                        loadAccount();
+                    }).catch(function () {
+                        showError('Falha de comunicação com o servidor.');
+                    });
+                };
+                pendingSection.hidden = false;
+                document.getElementById('plan-change-header').hidden = true;
+                document.getElementById('plan-change-options').hidden = true;
+                if (alterar) alterar.hidden = true;
+            } else {
+                pendingSection.hidden = true;
+                if (alterar) alterar.hidden = false;
+                if (plan.active) {
+                    document.getElementById('plan-change-header').hidden = false;
+                    document.getElementById('plan-change-options').hidden = false;
+                }
+            }
+
             const info = document.getElementById('plan-info');
             info.innerHTML = '';
             const div = document.createElement('div');
@@ -205,6 +381,7 @@
                 div.textContent = 'Até ' + plan.plan_limit + ' RPM · válida até ' +
                     formatDate(plan.valid_until);
                 const change = document.createElement('p');
+                change.id = 'alterar-plano-link';
                 const link = document.createElement('a');
                 link.href = '{{var:zoneval_path}}contratar.html';
                 link.textContent = 'Alterar plano (upgrade ou adicionar tempo)';
@@ -212,6 +389,7 @@
                 info.appendChild(div);
                 info.appendChild(change);
                 document.getElementById('create-btn').hidden = false;
+                renderPlanChangeCards(plan);
             } else {
                 div.textContent = 'Nenhum plano ativo.';
                 const p = document.createElement('p');
