@@ -119,12 +119,16 @@
     <script>
         const MONTHLY_CENTS = { 6: 3999, 30: 5999, 120: 8999, 1200: 12999, 6000: 15999 };
         const DISCOUNT_PCT = { 3: 0, 6: 5, 12: 10, 24: 20 };
-        // plano de teste local (R$ 1,00 / 1 mês): só aparece rodando em
-        // localhost; em produção o backend também rejeita (LOCAL_PLANS_ENABLED)
+        // planos de teste local (R$ 1,00 e R$ 2,00 por mês): só aparecem
+        // rodando em localhost; em produção o backend também rejeita
+        // (LOCAL_PLANS_ENABLED)
         const LOCAL_HOSTS = ['localhost', '127.0.0.1', '0.0.0.0', '::1'];
         const IS_LOCAL = LOCAL_HOSTS.includes(window.location.hostname) ||
             window.location.hostname.endsWith('.localhost');
-        if (IS_LOCAL) MONTHLY_CENTS[999] = 100;
+        if (IS_LOCAL) {
+            MONTHLY_CENTS[1] = 100;
+            MONTHLY_CENTS[2] = 200;
+        }
         const TOKEN_KEY = 'zoneval_token';
         const USER_KEY = 'zoneval_user';
         const NONCE_KEY = 'oauth_nonce';
@@ -156,14 +160,12 @@
 
         function updatePrice() {
             const plano = selectedPlano();
-            const isTest = plano === 999;
-            document.getElementById('duration-group').hidden = isTest;
-            const months = isTest ? 1 : selectedMonths();
+            const months = selectedMonths();
             const monthly = MONTHLY_CENTS[plano];
-            const total = isTest ? monthly : Math.round(monthly * months * (100 - DISCOUNT_PCT[months]) / 100);
+            const total = Math.round(monthly * months * (100 - DISCOUNT_PCT[months]) / 100);
             document.getElementById('preco-mensal').textContent = formatBRL(monthly);
             document.getElementById('preco-total').textContent =
-                formatBRL(total) + ' (' + months + (isTest ? ' mês)' : ' meses)');
+                formatBRL(total) + ' (' + months + ' meses)';
         }
 
         function showError(msg) {
@@ -200,8 +202,7 @@
             }
             data.complement = document.getElementById('f-complement').value.trim();
             data.plan_limit = selectedPlano();
-            // the R$ 1,00 test plan has no duration selector: always 1 month
-            data.duration_months = data.plan_limit === 999 ? 1 : selectedMonths();
+            data.duration_months = selectedMonths();
 
             const btn = document.getElementById('submit-btn');
             btn.disabled = true;
@@ -243,8 +244,10 @@
 
         function updatePlanoDescricao() {
             const current = selectedPlano();
-            document.getElementById('plano-descricao').textContent = current === 999
-                ? 'Plano selecionado: TESTE local - R$ 1,00 por 1 mês'
+            const teste = current === 1 || current === 2;
+            document.getElementById('plano-descricao').textContent = teste
+                ? 'Plano selecionado: TESTE ' + current + ' RPM - R$ ' +
+                  (MONTHLY_CENTS[current] / 100).toFixed(2).replace('.', ',') + ' por mês'
                 : 'Plano selecionado: até ' + current + ' requisições por minuto';
         }
 
@@ -258,8 +261,9 @@
                 const tier = parseInt(limit, 10);
                 const option = document.createElement('option');
                 option.value = limit;
-                option.textContent = tier === 999
-                    ? 'TESTE local (R$ 1,00 / 1 mês)'
+                option.textContent = tier === 1 || tier === 2
+                    ? 'TESTE ' + tier + ' RPM (R$ ' +
+                      (MONTHLY_CENTS[tier] / 100).toFixed(2).replace('.', ',') + '/mês)'
                     : 'Até ' + tier + ' RPM';
                 select.appendChild(option);
             });
@@ -322,22 +326,26 @@
             upgradeBox.innerHTML = '';
             extendBox.innerHTML = '';
 
-            // 999 é o plano de teste local: nunca aparece como opção de upgrade
+            const tierLabel = function (tier) {
+                return tier === 1 || tier === 2
+                    ? 'TESTE ' + tier + ' RPM (R$ ' +
+                      (MONTHLY_CENTS[tier] / 100).toFixed(2).replace('.', ',') + '/mês)'
+                    : 'Até ' + tier + ' RPM';
+            };
             const tiers = Object.keys(MONTHLY_CENTS).map(Number)
-                .filter(function (tier) { return tier !== 999; })
                 .sort(function (a, b) { return a - b; });
             tiers.forEach(function (tier) {
                 const card = document.createElement('div');
                 card.className = 'plan-change-card';
                 if (tier === currentLimit) {
-                    card.textContent = 'Até ' + tier + ' RPM — plano atual';
+                    card.textContent = tierLabel(tier) + ' — plano atual';
                     card.classList.add('plan-current');
                 } else if (tier < currentLimit) {
-                    card.textContent = 'Até ' + tier + ' RPM — downgrade não disponível';
+                    card.textContent = tierLabel(tier) + ' — downgrade não disponível';
                     card.classList.add('plan-disabled');
                 } else {
                     const price = upgradePriceCents(currentLimit, tier, days);
-                    card.textContent = 'Upgrade para até ' + tier + ' RPM — ' +
+                    card.textContent = 'Upgrade para ' + tierLabel(tier) + ' — ' +
                         formatBRL(price) + ' (mantém a validade)';
                     const btn = document.createElement('button');
                     btn.type = 'button';
