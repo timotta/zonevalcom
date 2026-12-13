@@ -39,14 +39,15 @@
                 <button id="logout-btn" class="btn btn-secondary">Sair</button>
 
                 <div class="section-header">
-                    <h3>Seus planos</h3>
+                    <h3>Seu plano</h3>
                 </div>
-                <div id="orders-list"></div>
+                <div id="plan-info"></div>
 
                 <div class="section-header">
                     <h3>Suas credenciais</h3>
                 </div>
                 <div id="credentials-list"></div>
+                <button id="create-btn" class="btn btn-primary">Criar credencial</button>
 
                 <p id="account-error" class="form-error" hidden></p>
             </div>
@@ -195,97 +196,86 @@
             return div;
         }
 
-        function renderOrders(orders) {
-            const list = document.getElementById('orders-list');
-            list.innerHTML = '';
-            if (!orders.length) {
+        function renderPlan(plan) {
+            const info = document.getElementById('plan-info');
+            info.innerHTML = '';
+            const div = document.createElement('div');
+            div.className = 'form-group';
+            if (plan.active) {
+                div.textContent = 'Até ' + plan.plan_limit + ' RPM · válida até ' +
+                    formatDate(plan.valid_until);
+                const change = document.createElement('p');
+                const link = document.createElement('a');
+                link.href = '{{var:zoneval_path}}contratar.html';
+                link.textContent = 'Alterar plano (upgrade ou adicionar tempo)';
+                change.appendChild(link);
+                info.appendChild(div);
+                info.appendChild(change);
+                document.getElementById('create-btn').hidden = false;
+            } else {
+                div.textContent = 'Nenhum plano ativo.';
                 const p = document.createElement('p');
-                p.textContent = 'Nenhum plano contratado ainda. ' +
-                    'Confira nossos planos em contratar.html.';
-                list.appendChild(p);
-                return;
+                const link = document.createElement('a');
+                link.href = '{{var:zoneval_path}}contratar.html';
+                link.textContent = 'Contratar um plano';
+                p.appendChild(link);
+                info.appendChild(div);
+                info.appendChild(p);
+                // sem plano ativo não há o que governar novas credenciais
+                document.getElementById('create-btn').hidden = true;
             }
-            orders.forEach(function (order) {
-                const div = document.createElement('div');
-                div.className = 'form-group';
-                div.textContent = 'Até ' + order.plan_limit + ' RPM · ' +
-                    order.duration_months + ' meses · ' +
-                    (order.valid_until
-                        ? 'válida até ' + formatDate(order.valid_until)
-                        : 'validade a definir');
-                list.appendChild(div);
-            });
         }
 
-        function renderCredentials(credentials, orders) {
+        function renderCredentials(credentials) {
             const list = document.getElementById('credentials-list');
             list.innerHTML = '';
-            const orderById = {};
-            orders.forEach(function (order) { orderById[order.id] = order; });
 
             if (!credentials.length) {
                 const p = document.createElement('p');
-                p.textContent = 'Nenhuma credencial ativa. Crie uma abaixo de um dos seus planos.';
+                p.textContent = 'Nenhuma credencial ativa. Crie uma acima.';
                 list.appendChild(p);
             }
 
             credentials.forEach(function (credential) {
-                const wrapper = document.createElement('div');
-                const order = orderById[credential.order_id];
-                const title = document.createElement('p');
-                title.textContent = order
-                    ? 'Plano: até ' + order.plan_limit + ' RPM'
-                    : 'Plano: até ' + credential.plan_limit + ' RPM';
-                wrapper.appendChild(title);
-                wrapper.appendChild(credentialCard(credential));
-                list.appendChild(wrapper);
-            });
-
-            // create button per paid order
-            orders.forEach(function (order) {
-                const button = document.createElement('button');
-                button.className = 'btn btn-primary create-btn';
-                button.textContent = 'Criar credencial (até ' + order.plan_limit + ' RPM)';
-                button.addEventListener('click', function () {
-                    fetch('{{var:zoneval_api_host}}/my/credentials', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': 'Bearer ' + token()
-                        },
-                        body: JSON.stringify({ order_id: order.id })
-                    }).then(function (response) {
-                        if (response.status === 401) {
-                            clearSession();
-                            showLogin();
-                            return null;
-                        }
-                        return response.json().then(function (body) {
-                            if (response.status === 201) {
-                                loadAccount();
-                            } else {
-                                showError((body && (body.error || body.message)) || 'erro');
-                            }
-                            return null;
-                        });
-                    }).catch(function () {
-                        showError('Falha de comunicação com o servidor.');
-                    });
-                });
-                list.appendChild(button);
+                list.appendChild(credentialCard(credential));
             });
         }
+
+        function createCredential() {
+            fetch('{{var:zoneval_api_host}}/my/credentials', {
+                method: 'POST',
+                headers: { 'Authorization': 'Bearer ' + token() }
+            }).then(function (response) {
+                if (response.status === 401) {
+                    clearSession();
+                    showLogin();
+                    return null;
+                }
+                return response.json().then(function (body) {
+                    if (response.status === 201) {
+                        loadAccount();
+                    } else {
+                        showError((body && (body.error || body.message)) || 'erro');
+                    }
+                    return null;
+                });
+            }).catch(function () {
+                showError('Falha de comunicação com o servidor.');
+            });
+        }
+
+        document.getElementById('create-btn').addEventListener('click', createCredential);
 
         function loadAccount() {
             showLoading();
             Promise.all([
                 apiGet('/auth/me'),
-                apiGet('/my/orders'),
+                apiGet('/my/plan'),
                 apiGet('/my/credentials')
             ]).then(function (results) {
                 showAccount(results[0]);
-                renderOrders(results[1]);
-                renderCredentials(results[2], results[1]);
+                renderPlan(results[1]);
+                renderCredentials(results[2]);
             }).catch(function (e) {
                 if (e && e.message === 'unauthorized') {
                     clearSession();
