@@ -343,6 +343,50 @@
                 pending.duration_months + ' meses';
         }
 
+        // enquanto houver pedido em aberto, pergunta ao servidor (a cada 15s)
+        // se o pagamento já caiu — cobre o caso de o webhook não chegar
+        var pendingPollTimer = null;
+
+        function stopPendingPoll() {
+            if (pendingPollTimer) {
+                clearInterval(pendingPollTimer);
+                pendingPollTimer = null;
+            }
+        }
+
+        function startPendingPoll(pendings) {
+            stopPendingPoll();
+            pendingPollTimer = setInterval(function () {
+                if (document.hidden || !token()) {
+                    stopPendingPoll();
+                    return;
+                }
+                var checks = pendings.map(function (pending) {
+                    return fetch('https://api.zoneval.com/my/orders/' + pending.order_id + '/check', {
+                        method: 'POST',
+                        headers: { 'Authorization': 'Bearer ' + token() }
+                    }).then(function (response) {
+                        if (response.status === 401) {
+                            clearSession();
+                            showLogin();
+                            stopPendingPoll();
+                            return null;
+                        }
+                        return response.json();
+                    }).catch(function () {
+                        return null;
+                    });
+                });
+                Promise.all(checks).then(function (results) {
+                    if (results.some(function (result) {
+                        return result && result.paid === true;
+                    })) {
+                        loadAccount();
+                    }
+                });
+            }, 15000);
+        }
+
         function renderPlan(plan) {
             const pendingSection = document.getElementById('pending-section');
             const pendings = plan.pending_orders || [];
@@ -403,8 +447,10 @@
                 pendingSection.hidden = false;
                 document.getElementById('plan-change-header').hidden = true;
                 document.getElementById('plan-change-options').hidden = true;
+                startPendingPoll(pendings);
             } else {
                 pendingSection.hidden = true;
+                stopPendingPoll();
                 if (plan.active) {
                     document.getElementById('plan-change-header').hidden = false;
                     document.getElementById('plan-change-options').hidden = false;
