@@ -86,12 +86,12 @@ function contactSubmit() {
     return false;
 }
 
-/* Header "Entrar" / "Minha conta" item: same link, label depends on session */
+/* Header "entrar" / "conta" item: same link, label depends on session */
 function updateLoginMenu() {
     const link = document.getElementById('login-menu-link');
     if (!link) return;
     const loggedIn = !!sessionStorage.getItem('zoneval_token');
-    link.textContent = loggedIn ? 'Minha conta' : 'Entrar';
+    link.textContent = loggedIn ? 'conta' : 'entrar';
 }
 
 if (document.readyState === 'loading') {

@@ -27,7 +27,7 @@
             <a href="/docs.html">documentação</a>
             <a href="/#pricing">planos</a>
             <a href="/#contact">contato</a>
-            <a href="/conta.html" id="login-menu-link">Entrar</a>
+            <a href="/conta.html" id="login-menu-link">entrar</a>
         </nav>
         <button class="mobile-nav-toggle" aria-label="Toggle navigation">☰</button>
     </div>
@@ -72,32 +72,35 @@
                             depois de cancelar, o plano ainda será ativado.</p>
                     </div>
 
+                    <div id="credentials-section" hidden>
+                        <div class="section-sub-header">
+                            <h3>Suas credenciais</h3>
+                        </div>
+                        <div id="credentials-list" class="account-card credentials-card"></div>
+                        <p class="create-wrap">
+                            <button id="create-btn" class="btn btn-primary">Criar credencial</button>
+                        </p>
+                    </div>
+
                     <div class="section-sub-header">
                         <h3>Seu plano</h3>
                     </div>
                     <div id="plan-info"></div>
 
-                    <div class="section-sub-header" id="plan-change-header" hidden>
-                        <h3>Alterar plano</h3>
-                    </div>
                     <div id="plan-change" hidden>
-                        <div class="change-sub">
-                            <h4>Upgrade de plano</h4>
-                            <div class="change-grid" id="upgrade-options"></div>
-                        </div>
-                        <div class="change-sub">
-                            <h4>Adicionar tempo</h4>
+                        <div id="extend-section">
+                            <div class="section-sub-header">
+                                <h3>Extender plano</h3>
+                            </div>
                             <div class="change-grid" id="extend-options"></div>
                         </div>
+                        <div id="upgrade-section">
+                            <div class="section-sub-header">
+                                <h3>Upgrade de plano</h3>
+                            </div>
+                            <div class="change-grid" id="upgrade-options"></div>
+                        </div>
                     </div>
-
-                    <div class="section-sub-header">
-                        <h3>Suas credenciais</h3>
-                    </div>
-                    <div id="credentials-list" class="account-card credentials-card"></div>
-                    <p class="create-wrap">
-                        <button id="create-btn" class="btn btn-primary">Criar credencial</button>
-                    </p>
 
                     <p id="account-error" class="form-error note-center" hidden></p>
                 </div>
@@ -116,7 +119,9 @@
         const USER_KEY = 'zoneval_user';
         const NONCE_KEY = 'oauth_nonce';
         const RETURN_TO_KEY = 'login_return_to';
-        const SECRET_MASK = '••••••••••••';
+        // 36 pontos = mesmo comprimento de um UUID: o valor não muda de
+        // tamanho ao clicar em Mostrar/Ocultar
+        const SECRET_MASK = '••••••••••••••••••••••••••••••••••••';
         // espelho da tabela de preços (plans.rs no backend), incluindo os
         // tiers de teste local (1/2 RPM) para a prévia de upgrade/extensão
         const MONTHLY_CENTS = { 1: 100, 2: 200, 6: 3999, 30: 5999, 120: 8999, 1200: 12999, 6000: 15999 };
@@ -272,6 +277,8 @@
                     }
                 ));
             });
+            // sem opções de upgrade (tier máximo): seção some
+            document.getElementById('upgrade-section').hidden = tiers.length === 0;
 
             [3, 6, 12, 24].forEach(function (months) {
                 const total = Math.round(
@@ -297,35 +304,43 @@
             const div = document.createElement('div');
             div.className = 'credential';
 
+            // linha 1: API Key
+            const keyRow = document.createElement('div');
+            keyRow.className = 'credential-row';
             const keyLabel = document.createElement('label');
             keyLabel.textContent = 'API Key:';
             const keyValue = document.createElement('code');
             keyValue.className = 'credential-value';
             keyValue.textContent = credential.api_key;
-            div.appendChild(keyLabel);
-            div.appendChild(keyValue);
+            keyRow.appendChild(keyLabel);
+            keyRow.appendChild(keyValue);
+            div.appendChild(keyRow);
 
+            // linha 2: API Secret mascarado + Copiar + Mostrar
+            const secretRow = document.createElement('div');
+            secretRow.className = 'credential-row';
             const secretLabel = document.createElement('label');
             secretLabel.textContent = 'API Secret:';
             const secretValue = document.createElement('code');
             secretValue.className = 'credential-value';
             secretValue.dataset.real = credential.api_secret;
             secretValue.textContent = SECRET_MASK;
-            div.appendChild(secretLabel);
-            div.appendChild(secretValue);
+            secretRow.appendChild(secretLabel);
+            secretRow.appendChild(secretValue);
 
-            const meta = document.createElement('p');
-            meta.className = 'credential-meta';
-            meta.textContent = 'Até ' + credential.plan_limit + ' RPM · válida até ' +
-                (credential.valid_until ? formatDate(credential.valid_until) : '-') +
-                ' · criada em ' + formatDate(credential.created_at);
-            div.appendChild(meta);
-
-            const actions = document.createElement('div');
-            actions.className = 'credential-actions';
+            const copy = document.createElement('button');
+            copy.className = 'btn btn-secondary copy-btn';
+            copy.textContent = 'Copiar';
+            copy.addEventListener('click', function () {
+                navigator.clipboard.writeText(secretValue.dataset.real).then(function () {
+                    copy.textContent = 'Copiado!';
+                    setTimeout(function () { copy.textContent = 'Copiar'; }, 2000);
+                });
+            });
+            secretRow.appendChild(copy);
 
             const reveal = document.createElement('button');
-            reveal.className = 'btn btn-secondary reveal-btn';
+            reveal.className = 'btn btn-secondary copy-btn reveal-btn';
             reveal.textContent = 'Mostrar';
             reveal.addEventListener('click', function () {
                 const revealed = secretValue.dataset.revealed === 'true';
@@ -333,17 +348,12 @@
                 secretValue.textContent = revealed ? SECRET_MASK : secretValue.dataset.real;
                 reveal.textContent = revealed ? 'Mostrar' : 'Ocultar';
             });
+            secretRow.appendChild(reveal);
+            div.appendChild(secretRow);
 
-            const copy = document.createElement('button');
-            copy.className = 'btn btn-secondary copy-btn';
-            copy.textContent = 'Copiar secret';
-            copy.addEventListener('click', function () {
-                const text = secretValue.dataset.real || secretValue.textContent;
-                navigator.clipboard.writeText(text).then(function () {
-                    copy.textContent = 'Copiado!';
-                    setTimeout(function () { copy.textContent = 'Copiar secret'; }, 2000);
-                });
-            });
+            // linha 3: Excluir
+            const actions = document.createElement('div');
+            actions.className = 'credential-actions';
 
             const del = document.createElement('button');
             del.className = 'btn btn-secondary delete-btn';
@@ -365,8 +375,6 @@
                 });
             });
 
-            actions.appendChild(reveal);
-            actions.appendChild(copy);
             actions.appendChild(del);
             div.appendChild(actions);
             return div;
@@ -486,14 +494,12 @@
                     list.appendChild(card);
                 });
                 pendingSection.hidden = false;
-                document.getElementById('plan-change-header').hidden = true;
                 document.getElementById('plan-change').hidden = true;
                 startPendingPoll(pendings);
             } else {
                 pendingSection.hidden = true;
                 stopPendingPoll();
                 if (plan.active) {
-                    document.getElementById('plan-change-header').hidden = false;
                     document.getElementById('plan-change').hidden = false;
                 }
             }
@@ -513,6 +519,7 @@
                 div.appendChild(tier);
                 div.appendChild(validity);
                 info.appendChild(div);
+                document.getElementById('credentials-section').hidden = false;
                 document.getElementById('create-btn').hidden = false;
                 renderPlanChangeCards(plan);
             } else {
@@ -525,7 +532,8 @@
                 p.appendChild(link);
                 div.appendChild(p);
                 info.appendChild(div);
-                // sem plano ativo não há o que governar novas credenciais
+                // sem plano ativo não há credenciais governadas por plano
+                document.getElementById('credentials-section').hidden = true;
                 document.getElementById('create-btn').hidden = true;
             }
         }
@@ -536,7 +544,7 @@
 
             if (!credentials.length) {
                 const p = document.createElement('p');
-                p.textContent = 'Nenhuma credencial ativa. Crie uma acima.';
+                p.textContent = 'Nenhuma credencial ativa.';
                 list.appendChild(p);
             }
 

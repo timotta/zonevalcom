@@ -36,16 +36,16 @@
                     <p id="identity-info"></p>
                 </div>
                 <div class="form-group" id="plano-select-section" hidden>
-                    <label for="plano-select">Plano:</label>
-                    <select id="plano-select"></select>
+                    <label>Plano:</label>
+                    <div class="duration-options" id="plan-options"></div>
                 </div>
                 <div class="form-group" id="duration-group">
                     <label>Prazo do contrato:</label>
                     <div class="duration-options">
-                        <label class="duration-option"><input type="radio" name="duration_months" value="3"> 3 meses</label>
-                        <label class="duration-option"><input type="radio" name="duration_months" value="6"> 6 meses (−5%)</label>
-                        <label class="duration-option"><input type="radio" name="duration_months" value="12" checked> 12 meses (−10%)</label>
-                        <label class="duration-option"><input type="radio" name="duration_months" value="24"> 24 meses (−20%)</label>
+                        <label class="duration-option"><input type="radio" name="duration_months" value="3"><span>3 meses</span></label>
+                        <label class="duration-option"><input type="radio" name="duration_months" value="6"><span>6 meses</span><span class="duration-discount">−5%</span></label>
+                        <label class="duration-option"><input type="radio" name="duration_months" value="12" checked><span>12 meses</span><span class="duration-discount">−10%</span></label>
+                        <label class="duration-option"><input type="radio" name="duration_months" value="24"><span>24 meses</span><span class="duration-discount">−20%</span></label>
                     </div>
                 </div>
 
@@ -126,9 +126,9 @@
         }
 
         function selectedPlano() {
-            const select = document.getElementById('plano-select');
-            if (IS_LOCAL && select && select.value) {
-                return parseInt(select.value, 10);
+            const checked = document.querySelector('input[name="plan_limit"]:checked');
+            if (checked) {
+                return parseInt(checked.value, 10);
             }
             // 1. querystring (home "Contratar" button) wins
             const params = new URLSearchParams(window.location.search);
@@ -238,29 +238,39 @@
                 : 'Plano selecionado: até ' + current + ' requisições por minuto';
         }
 
-        // selector de planos (local): permite escolher o plano de teste sem
-        // editar a URL; em produção a seção nem existe
+        // selector de planos (local): mesmos cards do prazo; em produção a
+        // seção nem existe (o plano vem da querystring da home)
         (function initPlanoSelect() {
             if (!IS_LOCAL) return;
             const section = document.getElementById('plano-select-section');
-            const select = document.getElementById('plano-select');
+            const box = document.getElementById('plan-options');
             Object.keys(MONTHLY_CENTS).forEach(function (limit) {
                 const tier = parseInt(limit, 10);
-                const option = document.createElement('option');
-                option.value = limit;
-                option.textContent = tier === 1 || tier === 2
-                    ? 'TESTE ' + tier + ' RPM (R$ ' +
-                      (MONTHLY_CENTS[tier] / 100).toFixed(2).replace('.', ',') + '/mês)'
+                const label = document.createElement('label');
+                label.className = 'duration-option';
+                const input = document.createElement('input');
+                input.type = 'radio';
+                input.name = 'plan_limit';
+                input.value = limit;
+                input.checked = tier === plano;
+                input.addEventListener('change', function () {
+                    sessionStorage.setItem(PLANO_KEY, input.value);
+                    updatePlanoDescricao();
+                    updatePrice();
+                });
+                const title = document.createElement('span');
+                title.textContent = tier === 1 || tier === 2
+                    ? 'TESTE ' + tier + ' RPM'
                     : 'Até ' + tier + ' RPM';
-                select.appendChild(option);
+                const badge = document.createElement('span');
+                badge.className = 'duration-discount';
+                badge.textContent = formatBRL(MONTHLY_CENTS[tier]) + '/mês';
+                label.appendChild(input);
+                label.appendChild(title);
+                label.appendChild(badge);
+                box.appendChild(label);
             });
-            select.value = String(plano);
             section.hidden = false;
-            select.addEventListener('change', function () {
-                sessionStorage.setItem(PLANO_KEY, select.value);
-                updatePlanoDescricao();
-                updatePrice();
-            });
         })();
 
         updatePlanoDescricao();
@@ -322,7 +332,8 @@
                 }).then(function (response) {
                     if (!response.ok) throw new Error('plan fetch failed');
                     return response.json().then(function (plan) {
-                        if (plan.active || plan.pending_order) {
+                        const pendings = plan.pending_orders || [];
+                        if (plan.active || pendings.length > 0) {
                             window.location.href = '{{var:zoneval_path}}conta.html';
                             return;
                         }
@@ -334,6 +345,23 @@
                 showLogin();
             });
         })();
+
+        // botão "voltar" do navegador restaurando a página do cache: recheca
+        // o plano/pedidos — com plano ou pedido em aberto, vai para a Minha Conta
+        window.addEventListener('pageshow', function (event) {
+            if (!event.persisted) return;
+            const token = sessionStorage.getItem(TOKEN_KEY);
+            if (!token) return;
+            fetch('{{var:zoneval_api_host}}/my/plan', {
+                headers: { 'Authorization': 'Bearer ' + token }
+            }).then(function (response) {
+                return response.ok ? response.json() : null;
+            }).then(function (plan) {
+                if (plan && (plan.active || (plan.pending_orders || []).length > 0)) {
+                    window.location.href = '{{var:zoneval_path}}conta.html';
+                }
+            }).catch(function () { /* segue na página */ });
+        });
     </script>
 </body>
 

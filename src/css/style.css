@@ -862,12 +862,6 @@ img {
     font-size: 0.9rem;
 }
 
-.change-sub h4 {
-    text-align: center;
-    color: #1a2b48;
-    margin: 25px 0 0;
-}
-
 .credentials-card .credential {
     padding: 14px 0;
     border-bottom: 1px solid #eee;
@@ -878,9 +872,24 @@ img {
 }
 
 .credentials-card .credential-meta {
-    width: 100%;
+    display: none;
+}
+
+.price-summary {
+    background-color: #eaf4ff;
+    border: 1px solid #b6dcff;
+    border-radius: 8px;
+    padding: 14px 16px;
+}
+
+.price-summary p {
+    margin: 0.25rem 0;
     color: #555;
-    font-size: 0.9em;
+}
+
+.price-summary p:last-child strong {
+    font-size: 1.25em;
+    color: #1a2b48;
 }
 
 .create-wrap {
@@ -895,6 +904,21 @@ img {
     font-size: 0.9em;
 }
 
+.login-card.confirm-card {
+    border-top: 4px solid #16a34a;
+}
+
+.login-card.confirm-card .confirm-title {
+    font-size: 1.4em;
+    font-weight: 700;
+    color: #16a34a;
+    margin-bottom: 10px;
+}
+
+.login-card.failed-card {
+    border-top: 4px solid #b00020;
+}
+
 /* Contratar / callback pages */
 .action-col {
     text-align: right;
@@ -907,13 +931,84 @@ img {
 }
 
 .duration-options {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+}
+
+.contact-form label.duration-option {
+    position: relative;
     display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 0;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    padding: 12px 14px;
+    cursor: pointer;
+    background-color: #fff;
+    font-weight: 600;
+    color: #333;
+    transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .duration-option input {
-    margin-right: 0.5rem;
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.duration-option:hover {
+    border-color: #007bff;
+}
+
+.duration-option:has(input:checked) {
+    border-color: #007bff;
+    background-color: #eaf4ff;
+    color: #1a2b48;
+    box-shadow: inset 0 0 0 1px #007bff;
+}
+
+.duration-option:has(input:focus-visible) {
+    outline: 2px solid #007bff;
+    outline-offset: 2px;
+}
+
+.duration-discount {
+    margin-left: auto;
+    background-color: #e0f2fe;
+    color: #007bff;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 0.8em;
+    font-weight: 600;
+}
+
+.duration-option:has(input:checked) .duration-discount {
+    background-color: #007bff;
+    color: #fff;
+}
+
+.contact-form select {
+    width: 100%;
+    padding: 12px 40px 12px 12px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 1em;
+    box-sizing: border-box;
+    appearance: none;
+    -webkit-appearance: none;
+    background-color: #fff;
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%231a2b48' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    cursor: pointer;
+}
+
+.contact-form select:focus {
+    border-color: #007bff;
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
 }
 
 .price-summary p {
@@ -930,13 +1025,20 @@ img {
 }
 
 .credential {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
+    display: block;
 }
 
-.credential label {
+.credential-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 8px 0;
+}
+
+.credential-row label {
+    min-width: 92px;
+    margin-bottom: 0;
     font-weight: 600;
 }
 
