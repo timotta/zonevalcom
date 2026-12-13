@@ -306,19 +306,20 @@
             updatePrice();
         }
 
-        // cliente com plano ativo: upgrade (pro-rata) e adicionar tempo
-        function showChangePlan(user, orders) {
+        // cliente com plano ativo: upgrade (pro-rata) e adicionar tempo.
+        // `plan` vem de GET /my/plan (user_plans) — a fonte da validade usada
+        // também pelo cálculo de preço no backend.
+        function showChangePlan(user, plan) {
             document.getElementById('login-section').hidden = true;
             document.getElementById('contratar-form').hidden = true;
             document.getElementById('change-plan-section').hidden = false;
             document.getElementById('change-identity').textContent =
                 'Logado como: ' + user.name + ' (' + user.email + ')';
 
-            const current = orders[0]; // pedido pago mais recente = plano atual
-            const currentLimit = current.plan_limit;
-            const days = remainingDays(current.valid_until);
+            const currentLimit = plan.plan_limit;
+            const days = remainingDays(plan.valid_until);
             document.getElementById('current-plan-info').textContent =
-                'Plano atual: até ' + currentLimit + ' RPM · válida até ' + formatDate(current.valid_until) +
+                'Plano atual: até ' + currentLimit + ' RPM · válida até ' + formatDate(plan.valid_until) +
                 ' (' + days + ' dia' + (days === 1 ? '' : 's') + ' restante' + (days === 1 ? '' : 's') + ')';
 
             const upgradeBox = document.getElementById('upgrade-options');
@@ -364,7 +365,7 @@
                 const total = Math.round(
                     MONTHLY_CENTS[currentLimit] * months * (100 - DISCOUNT_PCT[months]) / 100
                 );
-                const newValid = new Date(current.valid_until);
+                const newValid = new Date(plan.valid_until);
                 newValid.setMonth(newValid.getMonth() + months);
                 const card = document.createElement('div');
                 card.className = 'plan-change-card';
@@ -454,13 +455,15 @@
                 if (!response.ok) throw new Error('session invalid');
                 return response.json();
             }).then(function (user) {
-                return fetch('{{var:zoneval_api_host}}/my/orders', {
+                // o plano ativo (user_plans) é a fonte da validade e do
+                // preço pro-rata; sem plano ativo = primeira contratação
+                return fetch('{{var:zoneval_api_host}}/my/plan', {
                     headers: { 'Authorization': 'Bearer ' + token }
                 }).then(function (response) {
-                    if (!response.ok) throw new Error('orders fetch failed');
-                    return response.json().then(function (orders) {
-                        if (orders.length) {
-                            showChangePlan(user, orders);
+                    if (!response.ok) throw new Error('plan fetch failed');
+                    return response.json().then(function (plan) {
+                        if (plan.active) {
+                            showChangePlan(user, plan);
                         } else {
                             showFirstPurchaseForm(user);
                         }
