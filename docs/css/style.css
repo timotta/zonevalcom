@@ -775,6 +775,126 @@ img {
 .section-sub-header h3 {
     font-size: 1.6em;
 }
+/* Minha conta */
+.login-card {
+    max-width: 480px;
+    margin: 20px auto 0;
+    background-color: #f8f9fa;
+    padding: 30px;
+    border-radius: 8px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+    text-align: center;
+}
+
+.login-card p {
+    color: #555;
+}
+
+.account-card {
+    background-color: #fff;
+    padding: 25px;
+    border-radius: 8px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.07);
+    margin: 0 auto 20px;
+    max-width: 800px;
+}
+
+.plan-card p {
+    margin: 0.35rem 0;
+    color: #555;
+}
+
+.pending-order {
+    border-left: 4px solid #b00020;
+    text-align: left;
+}
+
+.pending-order p {
+    margin: 0 0 0.75rem 0;
+    color: #333;
+}
+
+.account-actions {
+    max-width: 800px;
+    margin: 0 auto 10px;
+    text-align: right;
+}
+
+.change-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 15px;
+    max-width: 800px;
+    margin: 20px auto 0;
+}
+
+.change-card {
+    background-color: #fff;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    padding: 18px 15px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.change-card .change-title {
+    font-weight: 700;
+    color: #1a2b48;
+}
+
+.change-card .change-price {
+    font-size: 1.45em;
+    font-weight: 700;
+    color: #1a2b48;
+}
+
+.change-card .change-note {
+    font-size: 0.85em;
+    color: #555;
+}
+
+.change-card .btn {
+    margin-top: auto;
+    padding: 8px 16px;
+    font-size: 0.9rem;
+}
+
+.change-sub h4 {
+    text-align: center;
+    color: #1a2b48;
+    margin: 25px 0 0;
+}
+
+.credentials-card .credential {
+    padding: 14px 0;
+    border-bottom: 1px solid #eee;
+}
+
+.credentials-card .credential:last-child {
+    border-bottom: none;
+}
+
+.credentials-card .credential-meta {
+    width: 100%;
+    color: #555;
+    font-size: 0.9em;
+}
+
+.create-wrap {
+    text-align: center;
+    margin-top: 5px;
+}
+
+.note-center {
+    text-align: center;
+    max-width: 800px;
+    margin: 10px auto 0;
+    font-size: 0.9em;
+}
+
 /* Contratar / callback pages */
 .action-col {
     text-align: right;
