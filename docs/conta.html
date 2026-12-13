@@ -205,7 +205,8 @@
             box.innerHTML = '';
 
             const tiers = Object.keys(MONTHLY_CENTS).map(Number)
-                .filter(function (tier) { return tier !== 1 && tier !== 2; })
+                // 2 RPM (teste local) só é opção de upgrade para quem tem 1 RPM
+                .filter(function (tier) { return tier !== 1 && (tier !== 2 || currentLimit < 2); })
                 .sort(function (a, b) { return a - b; });
             tiers.forEach(function (tier) {
                 const card = document.createElement('div');
@@ -252,6 +253,7 @@
                     postPlanChange('/plan/extend', { duration_months: months });
                 });
                 card.appendChild(document.createElement('br'));
+                card.appendChild(btn);
                 box.appendChild(card);
             });
         }
@@ -348,7 +350,6 @@
         function renderPlan(plan) {
             const pendingSection = document.getElementById('pending-section');
             const pending = plan.pending_order;
-            const alterar = document.getElementById('alterar-plano-link');
 
             if (pending) {
                 // pagamento em aberto: sem upgrade/extensão até resolver
@@ -380,10 +381,8 @@
                 pendingSection.hidden = false;
                 document.getElementById('plan-change-header').hidden = true;
                 document.getElementById('plan-change-options').hidden = true;
-                if (alterar) alterar.hidden = true;
             } else {
                 pendingSection.hidden = true;
-                if (alterar) alterar.hidden = false;
                 if (plan.active) {
                     document.getElementById('plan-change-header').hidden = false;
                     document.getElementById('plan-change-options').hidden = false;
@@ -397,14 +396,7 @@
             if (plan.active) {
                 div.textContent = 'Até ' + plan.plan_limit + ' RPM · válida até ' +
                     formatDate(plan.valid_until);
-                const change = document.createElement('p');
-                change.id = 'alterar-plano-link';
-                const link = document.createElement('a');
-                link.href = '/contratar.html';
-                link.textContent = 'Alterar plano (upgrade ou adicionar tempo)';
-                change.appendChild(link);
                 info.appendChild(div);
-                info.appendChild(change);
                 document.getElementById('create-btn').hidden = false;
                 renderPlanChangeCards(plan);
             } else {
