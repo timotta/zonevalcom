@@ -48,7 +48,7 @@
 
             <div id="state-success" class="status-state" hidden>
                 <div class="login-card">
-                    <p>Login confirmado! Redirecionando para a contratação...</p>
+                    <p>Login confirmado! Redirecionando para a assinatura...</p>
                 </div>
             </div>
 
@@ -87,9 +87,9 @@
                 // Google returned email_verified=false for this account
                 email_not_verified: 'Sua conta Google está com o e-mail não verificado. ' +
                     'Abra sua conta Google, confirme o endereço de e-mail e tente novamente.',
-                invalid_state: 'Sessão de login inválida ou expirada. Volte para a contratação e tente entrar novamente.',
+                invalid_state: 'Sessão de login inválida ou expirada. Volte para a assinatura e tente entrar novamente.',
                 google_error: 'Não foi possível validar o login com o Google agora. Tente novamente em instantes.',
-                unauthorized: 'Sessão de login inválida ou expirada. Volte para a contratação e tente entrar novamente.'
+                unauthorized: 'Sessão de login inválida ou expirada. Volte para a assinatura e tente entrar novamente.'
             };
             showError(messages[code] || 'Não foi possível concluir o login. Tente novamente.');
         }
@@ -104,7 +104,7 @@
 
             // Google redirects here with ?error=... when the user refuses consent
             if (params.get('error')) {
-                fail('Login com o Google não autorizado. Volte para a contratação e tente novamente.');
+                fail('Login com o Google não autorizado. Volte para a assinatura e tente novamente.');
                 return;
             }
 
@@ -113,7 +113,7 @@
             const nonce = sessionStorage.getItem(NONCE_KEY);
 
             if (!code || !state || !nonce) {
-                fail('Sessão de login inválida ou expirada. Volte para a contratação e tente entrar novamente.');
+                fail('Sessão de login inválida ou expirada. Volte para a assinatura e tente entrar novamente.');
                 return;
             }
 

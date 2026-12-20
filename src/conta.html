@@ -254,7 +254,7 @@
                     tierLabel,
                     formatBRL(upgradePriceCents(currentLimit, tier, days)),
                     'mantém a validade',
-                    'Contratar upgrade',
+                    'Assinar upgrade',
                     function () {
                         postPlanChange('/plan/upgrade', { target_plan_limit: tier });
                     }
@@ -370,7 +370,7 @@
             if (pending.kind === 'extend') {
                 return 'Extensão do plano: +' + pending.duration_months + ' meses';
             }
-            return 'Contratação: até ' + pending.plan_limit + ' RPM por ' +
+            return 'Assinatura: até ' + pending.plan_limit + ' RPM por ' +
                 pending.duration_months + ' meses';
         }
 
@@ -510,7 +510,7 @@
                 p.textContent = 'Nenhum plano ativo.';
                 const link = document.createElement('a');
                 link.href = '{{var:zoneval_path}}contratar.html';
-                link.textContent = 'Contratar um plano';
+                link.textContent = 'Assinar um plano';
                 p.appendChild(document.createTextNode(' — '));
                 p.appendChild(link);
                 div.appendChild(p);

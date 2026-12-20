@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{var:header_title}} - Contratar plano</title>
+    <title>{{var:header_title}} - Assinar plano</title>
     <link rel="stylesheet" href="css/style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,13 +18,13 @@
     <main class="container">
         <section class="contact">
             <div class="section-header">
-                <h2>Contratar plano</h2>
+                <h2>Assinar plano</h2>
                 <p id="plano-descricao">Plano selecionado: até 6 requisições por minuto</p>
             </div>
 
             <div id="login-section">
                 <div class="login-card">
-                    <p>Para contratar um plano, entre com sua conta Google:</p>
+                    <p>Para assinar um plano, entre com sua conta Google:</p>
                     <button type="button" class="btn btn-primary" id="google-login-btn">Entrar com Google</button>
                     <p id="login-error" class="form-error" hidden></p>
                 </div>
@@ -51,7 +51,10 @@
 
                 <div class="form-group price-summary">
                     <p>Mensalidade: <strong id="preco-mensal"></strong></p>
-                    <p>Total: <strong id="preco-total"></strong></p>
+                    <p id="preco-bruto-linha" class="no-discount" hidden>Sem desconto:
+                        <strong id="preco-bruto"></strong></p>
+                    <p class="discounted"><span id="preco-total-label">Total:</span>
+                        <strong id="preco-total"></strong></p>
                 </div>
 
                 <div class="form-group">
@@ -125,12 +128,17 @@
             return 'R$ ' + (cents / 100).toFixed(2).replace('.', ',');
         }
 
+        function clearSession() {
+            sessionStorage.removeItem(TOKEN_KEY);
+            sessionStorage.removeItem(USER_KEY);
+        }
+
         function selectedPlano() {
             const checked = document.querySelector('input[name="plan_limit"]:checked');
             if (checked) {
                 return parseInt(checked.value, 10);
             }
-            // 1. querystring (home "Contratar" button) wins
+            // 1. querystring (botão "assinar" da home) ganha
             const params = new URLSearchParams(window.location.search);
             const p = parseInt(params.get('plano'), 10);
             if (MONTHLY_CENTS.hasOwnProperty(p)) return p;
@@ -149,8 +157,17 @@
             const plano = selectedPlano();
             const months = selectedMonths();
             const monthly = MONTHLY_CENTS[plano];
-            const total = Math.round(monthly * months * (100 - DISCOUNT_PCT[months]) / 100);
+            const gross = monthly * months;
+            const discount = DISCOUNT_PCT[months];
+            const total = Math.round(gross * (100 - discount) / 100);
             document.getElementById('preco-mensal').textContent = formatBRL(monthly);
+            const brutoLinha = document.getElementById('preco-bruto-linha');
+            brutoLinha.hidden = discount === 0;
+            if (discount > 0) {
+                document.getElementById('preco-bruto').textContent = formatBRL(gross);
+            }
+            document.getElementById('preco-total-label').textContent =
+                discount > 0 ? 'Total com desconto:' : 'Total:';
             document.getElementById('preco-total').textContent =
                 formatBRL(total) + ' (' + months + ' meses)';
         }
@@ -292,7 +309,7 @@
             document.getElementById('login-section').hidden = true;
             document.getElementById('contratar-form').hidden = false;
             document.getElementById('identity-info').textContent =
-                'Contratando como: ' + user.name + ' (' + user.email + ')';
+                'Assinando como: ' + user.name + ' (' + user.email + ')';
             const emailInput = document.getElementById('f-email');
             emailInput.value = user.email;
             emailInput.readOnly = true;

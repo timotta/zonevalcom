@@ -882,13 +882,40 @@ img {
     padding: 14px 16px;
 }
 
+/* contratar: mais respiro entre os blocos do formulário */
+#contratar-form .form-group {
+    margin-bottom: 28px;
+}
+
+/* os quatro primeiros blocos (identidade, plano, prazo, resumo) ganham
+   mais respiro: são as "seções" da escolha de assinatura */
+#contratar-form > .form-group:nth-child(-n + 4) {
+    margin-bottom: 46px;
+}
+
+#contratar-form .price-summary {
+    margin: 28px 0;
+}
+
 .price-summary p {
     margin: 0.25rem 0;
     color: #555;
 }
 
-.price-summary p:last-child strong {
-    font-size: 1.25em;
+.price-summary .no-discount strong {
+    color: #555;
+    text-decoration: line-through;
+}
+
+.price-summary .discounted strong {
+    font-size: 1.3em;
+    font-weight: 700;
+    color: #007bff;
+}
+
+.price-summary .discounted span {
+    font-size: 1.05em;
+    font-weight: 600;
     color: #1a2b48;
 }
 
