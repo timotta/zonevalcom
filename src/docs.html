@@ -241,19 +241,6 @@
             </section>
         </section>
 
-        <section id="limites" class="docs-section">
-            <h2>Registro de requisições</h2>
-            <p>O uso da API é cobrado por requisição, conforme o plano escolhido. Além disso, podem existir limites
-                de requisições por minuto para garantir a estabilidade do serviço para todos os clientes. Consulte a
-                seção de
-                <a href="{{var:zoneval_path}}#pricing">Preços</a> para detalhes sobre os planos e limites.
-            </p>
-
-            <p>Os status code de retorno que são contabilizam no seu limite de requisições por minuto e que são cobrados
-                na sua conta são: 200, 404 e 429. Todos os demais status code não são cobrados.</p>
-
-        </section>
-
         <section id="suporte" class="docs-section">
             <h2>Suporte</h2>
             <p>Se encontrar problemas ou tiver dúvidas sobre a API, entre em contato conosco através da seção de <a
@@ -274,7 +261,8 @@
         </div>
     </footer>
 
-    <script src="js/script.js"></script> <!-- Optional: for mobile nav toggle -->
+    <script src="js/script.js"></script>
+    <script>prepareMenu();</script>
 </body>
 
 </html>
