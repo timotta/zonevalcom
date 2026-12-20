@@ -205,6 +205,17 @@
                 data[field] = value;
             }
             data.complement = document.getElementById('f-complement').value.trim();
+            // InfinitePay rejeita CEP/telefone fora do formato com um 422:
+            // valida aqui para explicar o problema antes de sair da página
+            if (data.cep.replace(/\D/g, '').length !== 8) {
+                showError('CEP inválido: informe os 8 dígitos (com ou sem hífen).');
+                return;
+            }
+            const phoneDigits = data.phone_number.replace(/\D/g, '');
+            if (phoneDigits.length < 10 || phoneDigits.length > 13) {
+                showError('Telefone inválido: informe DDD + número (10 a 13 dígitos, com ou sem +55).');
+                return;
+            }
             data.plan_limit = selectedPlano();
             data.duration_months = selectedMonths();
 
@@ -228,6 +239,16 @@
                         sessionStorage.removeItem(USER_KEY);
                         showError('Sua sessão expirou. Entre com o Google novamente.');
                         showLogin();
+                        btn.disabled = false;
+                        btn.textContent = 'Ir para o pagamento';
+                    } else if (response.status === 400) {
+                        // backend/gateway já devolvem mensagem específica em pt-BR
+                        // (ex.: "CPF inválido.", "CEP: está em formato inválido")
+                        showError((body && (body.error || body.message)) || 'Dados inválidos.');
+                        btn.disabled = false;
+                        btn.textContent = 'Ir para o pagamento';
+                    } else if (response.status >= 500) {
+                        showError('Erro temporário ao criar o pedido. Tente novamente em instantes.');
                         btn.disabled = false;
                         btn.textContent = 'Ir para o pagamento';
                     } else {
