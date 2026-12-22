@@ -385,7 +385,18 @@
                 return fetch('https://api.zoneval.com/my/plan', {
                     headers: { 'Authorization': 'Bearer ' + token }
                 }).then(function (response) {
-                    if (!response.ok) throw new Error('plan fetch failed');
+                    if (response.status === 401 || response.status === 403) {
+                        clearSession();
+                        showLogin();
+                        return;
+                    }
+                    if (!response.ok) {
+                        // falha transitória: a sessão é válida (auth/me passou);
+                        // mantém a sessão e mostra o formulário — o backend
+                        // continua guardando plano/pendência no POST
+                        showFirstPurchaseForm(user);
+                        return;
+                    }
                     return response.json().then(function (plan) {
                         const pendings = plan.pending_orders || [];
                         if (plan.active || pendings.length > 0) {
@@ -396,7 +407,8 @@
                     });
                 });
             }).catch(function () {
-                clearSession();
+                // 401/403 do auth/me já limpou acima; falha de rede/5xx mantém
+                // a sessão — só mostra o portão de login sem destruí-la
                 showLogin();
             });
         })();

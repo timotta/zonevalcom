@@ -29,6 +29,7 @@
                 <div id="state-login" class="status-state">
                     <div class="login-card">
                         <p>Entre com o Google para acessar suas credenciais e planos.</p>
+                        <p id="login-error" class="form-error" hidden></p>
                         <button id="login-btn" class="btn btn-primary">Entrar com Google</button>
                     </div>
                 </div>
@@ -125,10 +126,13 @@
             sessionStorage.removeItem(USER_KEY);
         }
 
-        function showLogin() {
+        function showLogin(message) {
             document.getElementById('state-login').hidden = false;
             document.getElementById('state-loading').hidden = true;
             document.getElementById('account-content').hidden = true;
+            var errorEl = document.getElementById('login-error');
+            errorEl.hidden = !message;
+            errorEl.textContent = message || '';
         }
 
         function showLoading() {
@@ -393,11 +397,16 @@
 
         function startPendingPoll(pendings) {
             stopPendingPoll();
-            pendingPollTimer = setInterval(function () {
-                if (document.hidden || !token()) {
-                    stopPendingPoll();
-                    return;
-                }
+                pendingPollTimer = setInterval(function () {
+                    if (!token()) {
+                        stopPendingPoll();
+                        return;
+                    }
+                    // tab hidden: skip this tick but keep the poll alive so the
+                    // webhook safety net survives a Pix paid in another tab
+                    if (document.hidden) {
+                        return;
+                    }
                 var checks = pendings.map(function (pending) {
                     return fetch('{{var:zoneval_api_host}}/my/orders/' + pending.order_id + '/check', {
                         method: 'POST',

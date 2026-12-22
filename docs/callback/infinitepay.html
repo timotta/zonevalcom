@@ -97,6 +97,12 @@
                         <a href="/contratar.html" class="btn btn-secondary">Voltar para assinatura</a>
                     </div>
                 </div>
+                <div id="state-noid" class="status-state" hidden>
+                    <div class="login-card failed-card">
+                        <p>Link de confirmação incompleto: faltou o identificador do pedido.</p>
+                        <a href="/conta.html" class="btn btn-secondary">Abrir Minha Conta</a>
+                    </div>
+                </div>
             </div>
         </section>
     </main>
@@ -125,7 +131,7 @@
 
         function showState(id) {
             ['state-loading', 'state-login', 'state-processing', 'state-paid',
-                'state-failed', 'state-notfound'].forEach(function (s) {
+                'state-failed', 'state-notfound', 'state-noid'].forEach(function (s) {
                     document.getElementById(s).hidden = (s !== id);
                 });
         }
@@ -230,7 +236,7 @@
         prepareMenu();
 
         if (!orderId()) {
-            showState('state-notfound');
+            showState('state-noid');
         } else {
             poll();
         }

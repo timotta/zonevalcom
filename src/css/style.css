@@ -871,10 +871,6 @@ img {
     border-bottom: none;
 }
 
-.credentials-card .credential-meta {
-    display: none;
-}
-
 .price-summary {
     background-color: #eaf4ff;
     border: 1px solid #b6dcff;
@@ -1036,10 +1032,6 @@ img {
     border-color: #007bff;
     outline: none;
     box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
-}
-
-.price-summary p {
-    margin: 0.25rem 0;
 }
 
 .form-error {

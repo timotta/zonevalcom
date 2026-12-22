@@ -5,6 +5,7 @@ build:
 # local API (cargo run in ../api). docs/ — the GitHub Pages artifact — is
 # never touched by local builds, so it can never go out invalid.
 build-local:
+	rm -rf docs-local
 	ZONEVAL_API_HOST=http://localhost:8080 python build.py docs-local
 
 run: build
