@@ -63,6 +63,10 @@
                         <p class="create-wrap">
                             <button id="create-btn" class="btn btn-primary">Criar credencial</button>
                         </p>
+                        <p id="credentials-limit" class="warning note-center" hidden>
+                            Limite de 10 credenciais ativas atingido. Exclua uma credencial
+                            para poder criar outra.
+                        </p>
                     </div>
 
                     <div class="section-sub-header">
@@ -105,6 +109,8 @@
         // 36 pontos = mesmo comprimento de um UUID: o valor não muda de
         // tamanho ao clicar em Mostrar/Ocultar
         const SECRET_MASK = '••••••••••••••••••••••••••••••••••••';
+        // espelho do backend (credential_service::MAX_ACTIVE_CREDENTIALS)
+        const MAX_ACTIVE_CREDENTIALS = 10;
         // espelho da tabela de preços (plans.rs no backend), incluindo os
         // tiers de teste local (1/2 RPM) para a prévia de upgrade/extensão
         const MONTHLY_CENTS = { 1: 100, 2: 200, 6: 3999, 30: 5999, 120: 8999, 1200: 12999, 6000: 15999 };
@@ -534,6 +540,12 @@
             credentials.forEach(function (credential) {
                 list.appendChild(credentialCard(credential));
             });
+
+            // no limite, o backend rejeitaria a criação (400): desabilita o
+            // botão e explica o motivo
+            const atLimit = credentials.length >= MAX_ACTIVE_CREDENTIALS;
+            document.getElementById('create-btn').disabled = atLimit;
+            document.getElementById('credentials-limit').hidden = !atLimit;
         }
 
         function createCredential() {
@@ -601,6 +613,16 @@
             showLogin();
         } else {
             loadAccount();
+
+        // Back button after navigating to the checkout: the browser restores
+        // this page from the back/forward cache with the OLD dom (no pending
+        // card, change sections still visible). Re-fetch everything so the
+        // pending order shows up.
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                loadAccount();
+            }
+        });
         }
     </script>
 </body>
