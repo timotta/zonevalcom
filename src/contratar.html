@@ -237,8 +237,7 @@
                     } else if (response.status === 401) {
                         sessionStorage.removeItem(TOKEN_KEY);
                         sessionStorage.removeItem(USER_KEY);
-                        showError('Sua sessão expirou. Entre com o Google novamente.');
-                        showLogin();
+                        showLogin('Sua sessão expirou. Entre com o Google novamente.');
                         btn.disabled = false;
                         btn.textContent = 'Ir para o pagamento';
                     } else if (response.status === 400) {

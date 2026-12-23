@@ -362,7 +362,14 @@
                         showLogin();
                         return;
                     }
-                    loadAccount();
+                    return response.json().then(function (body) {
+                        if (response.ok) {
+                            loadAccount();
+                        } else {
+                            showError((body && (body.error || body.message)) ||
+                                'Falha ao excluir a credencial. Tente novamente.');
+                        }
+                    });
                 }).catch(function () {
                     showError('Falha de comunicação com o servidor.');
                 });
@@ -481,7 +488,14 @@
                                 showLogin();
                                 return;
                             }
-                            loadAccount();
+                            return response.json().then(function (body) {
+                                if (response.ok) {
+                                    loadAccount();
+                                } else {
+                                    showError((body && (body.error || body.message)) ||
+                                        'Falha ao cancelar o pedido. Tente novamente.');
+                                }
+                            });
                         }).catch(function () {
                             showError('Falha de comunicação com o servidor.');
                         });
@@ -497,9 +511,7 @@
             } else {
                 pendingSection.hidden = true;
                 stopPendingPoll();
-                if (plan.active) {
-                    document.getElementById('plan-change').hidden = false;
-                }
+                document.getElementById('plan-change').hidden = !plan.active;
             }
 
             const info = document.getElementById('plan-info');
