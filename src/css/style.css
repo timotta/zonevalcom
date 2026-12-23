@@ -1000,7 +1000,8 @@ img {
 .duration-discount {
     margin-left: auto;
     background-color: #e0f2fe;
-    color: #007bff;
+    /* 0056b3: contraste 6,1:1 sobre e0f2fe e 7,0:1 com branco (AA); 007bff dava 3,5:1 */
+    color: #0056b3;
     padding: 2px 8px;
     border-radius: 10px;
     font-size: 0.8em;
@@ -1008,7 +1009,7 @@ img {
 }
 
 .duration-option:has(input:checked) .duration-discount {
-    background-color: #007bff;
+    background-color: #0056b3;
     color: #fff;
 }
 

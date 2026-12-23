@@ -375,9 +375,17 @@
             fetch('https://api.zoneval.com/auth/me', {
                 headers: { 'Authorization': 'Bearer ' + token }
             }).then(function (response) {
+                if (response.status === 401 || response.status === 403) {
+                    // sessão rejeitada: limpa para não repetir o erro em
+                    // toda visita; falha transitória (rede/5xx) mantém
+                    clearSession();
+                    showLogin();
+                    return null;
+                }
                 if (!response.ok) throw new Error('session invalid');
                 return response.json();
             }).then(function (user) {
+                if (!user) return null;
                 // o plano ativo (user_plans) é a fonte da validade e do
                 // preço pro-rata; sem plano ativo = primeira contratação.
                 // Com plano OU pedido pendente, o cliente vai para a Minha Conta

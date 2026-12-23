@@ -295,7 +295,11 @@
                     MONTHLY_CENTS[currentLimit] * months * (100 - DISCOUNT_PCT[months]) / 100
                 );
                 const newValid = new Date(plan.valid_until);
-                newValid.setMonth(newValid.getMonth() + months);
+                // setMonth transborda fim de mês (31/jan + 3 → 1/mai):
+                // limita ao último dia do mês alvo, como o chrono do backend
+                const target = newValid.getMonth() + months;
+                const lastDay = new Date(newValid.getFullYear(), target + 1, 0).getDate();
+                newValid.setMonth(target, Math.min(newValid.getDate(), lastDay));
                 const note = (DISCOUNT_PCT[months] > 0 ? DISCOUNT_PCT[months] + '% off · ' : '') +
                     'nova validade: ' + newValid.toLocaleDateString('pt-BR');
                 extendsBox.appendChild(changeCard(
