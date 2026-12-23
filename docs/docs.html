@@ -13,11 +13,11 @@
 </head>
 
 <body>
-    <!-- start docs/_header.html --><header class="header">
+    <!-- start src/_header.html --><header class="header">
     <div class="container header-container">
         <a href="/" class="logo">
             <!-- Placeholder for Logo Icon -->
-            <img src="images/logo-smaller.png" alt="zoneval" />
+            <img src="/images/logo-smaller.png" alt="zoneval" />
         </a>
         <nav class="nav">
             <a href="/#casosdeuso">casos de uso</a>
@@ -26,10 +26,11 @@
             <a href="/docs.html">documentação</a>
             <a href="/#pricing">planos</a>
             <a href="/#contact">contato</a>
+            <a href="/conta.html" id="login-menu-link">entrar</a>
         </nav>
         <button class="mobile-nav-toggle" aria-label="Toggle navigation">☰</button>
     </div>
-</header><!-- end docs/_header.html -->
+</header><!-- end src/_header.html -->
 
     <main class="container docs-container">
 
@@ -105,13 +106,13 @@
                     <tr>
                         <td>$API_KEY</td>
                         <td>header</td>
-                        <td>API key que lhe será entregue no momento de contratação de um plano. Importante manter essa
+                        <td>API key que lhe será entregue no momento de assinatura de um plano. Importante manter essa
                             informação protegida pois a quantidade de requisições utilizará essa informação.</td>
                     </tr>
                     <tr>
                         <td>$API_SECRET</td>
                         <td>header</td>
-                        <td>API secret que lhe será entregue no momento de contratação de um plano. Importante manter
+                        <td>API secret que lhe será entregue no momento de assinatura de um plano. Importante manter
                             essa informação protegida pois a quantidade de requisições utilizará essa informação.</td>
                     </tr>
                 </tbody>
@@ -257,19 +258,6 @@
             </section>
         </section>
 
-        <section id="limites" class="docs-section">
-            <h2>Registro de requisições</h2>
-            <p>O uso da API é cobrado por requisição, conforme o plano escolhido. Além disso, podem existir limites
-                de requisições por minuto para garantir a estabilidade do serviço para todos os clientes. Consulte a
-                seção de
-                <a href="/#pricing">Preços</a> para detalhes sobre os planos e limites.
-            </p>
-
-            <p>Os status code de retorno que são contabilizam no seu limite de requisições por minuto e que são cobrados
-                na sua conta são: 200, 404 e 429. Todos os demais status code não são cobrados.</p>
-
-        </section>
-
         <section id="suporte" class="docs-section">
             <h2>Suporte</h2>
             <p>Se encontrar problemas ou tiver dúvidas sobre a API, entre em contato conosco através da seção de <a
@@ -290,7 +278,8 @@
         </div>
     </footer>
 
-    <script src="js/script.js"></script> <!-- Optional: for mobile nav toggle -->
+    <script src="js/script.js"></script>
+    <script>prepareMenu();</script>
 </body>
 
 </html>

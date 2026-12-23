@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{var:header_title}} - Login</title>
+    <link rel="stylesheet" href="{{var:zoneval_path}}css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="{{var:zoneval_path}}js/script.js"></script>
+</head>
+
+<body>
+    {{include:src/_header.html}}
+
+    <main class="container">
+        <section class="contact">
+            <div class="section-header">
+                <h2>Login</h2>
+                <p id="status-text">Confirmando seu login com o Google...</p>
+            </div>
+
+            <div id="state-loading" class="status-state">
+                <div class="login-card">
+                    <div class="loading-spinner"></div>
+                    <p>Confirmando seu login com o Google...</p>
+                </div>
+            </div>
+
+            <div id="state-success" class="status-state" hidden>
+                <div class="login-card">
+                    <p>Login confirmado! Redirecionando para a assinatura...</p>
+                </div>
+            </div>
+
+            <div id="state-error" class="status-state" hidden>
+                <div class="login-card">
+                    <p id="error-text"></p>
+                    <a href="{{var:zoneval_path}}contratar.html" class="btn btn-primary">Voltar para contratação</a>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-container">
+            <p align="center">&copy; 2025 timotta. Todos os direitos reservados.</p>
+        </div>
+    </footer>
+
+    <script>
+        const TOKEN_KEY = 'zoneval_token';
+        const NONCE_KEY = 'oauth_nonce';
+
+        function showState(id) {
+            ['state-loading', 'state-success', 'state-error'].forEach(function (s) {
+                document.getElementById(s).hidden = (s !== id);
+            });
+        }
+
+        function showError(message) {
+            document.getElementById('error-text').textContent = message;
+            showState('state-error');
+        }
+
+        function finishWithError(code) {
+            const messages = {
+                // Google returned email_verified=false for this account
+                email_not_verified: 'Sua conta Google está com o e-mail não verificado. ' +
+                    'Abra sua conta Google, confirme o endereço de e-mail e tente novamente.',
+                invalid_state: 'Sessão de login inválida ou expirada. Volte para a assinatura e tente entrar novamente.',
+                google_error: 'Não foi possível validar o login com o Google agora. Tente novamente em instantes.',
+                unauthorized: 'Sessão de login inválida ou expirada. Volte para a assinatura e tente entrar novamente.'
+            };
+            showError(messages[code] || 'Não foi possível concluir o login. Tente novamente.');
+        }
+
+        function fail(message) {
+            sessionStorage.removeItem(NONCE_KEY);
+            showError(message);
+        }
+
+        (function () {
+            const params = new URLSearchParams(window.location.search);
+
+            // Google redirects here with ?error=... when the user refuses consent
+            if (params.get('error')) {
+                fail('Login com o Google não autorizado. Volte para a assinatura e tente novamente.');
+                return;
+            }
+
+            const code = params.get('code');
+            const state = params.get('state');
+            const nonce = sessionStorage.getItem(NONCE_KEY);
+
+            if (!code || !state || !nonce) {
+                fail('Sessão de login inválida ou expirada. Volte para a assinatura e tente entrar novamente.');
+                return;
+            }
+
+            fetch('{{var:zoneval_api_host}}/auth/google/complete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code: code, state: state, nonce: nonce })
+            }).then(function (response) {
+                return response.json().then(function (body) {
+                    sessionStorage.removeItem(NONCE_KEY);
+                    if (response.ok && body.token && body.user) {
+                        sessionStorage.setItem(TOKEN_KEY, body.token);
+                        sessionStorage.setItem('zoneval_user', JSON.stringify(body.user));
+                        showState('state-success');
+                        const returnTo = sessionStorage.getItem('login_return_to');
+                        sessionStorage.removeItem('login_return_to');
+                        // sem destino explícito (ex.: login pelo menu), cai na Minha Conta
+                        window.location.href = returnTo || '{{var:zoneval_path}}conta.html';
+                    } else {
+                        finishWithError(body && body.error ? body.error : 'unknown');
+                    }
+                });
+            }).catch(function () {
+                fail('Falha de comunicação com o servidor. Tente novamente.');
+            });
+        })();
+
+        prepareMenu();
+    </script>
+</body>
+
+</html>
