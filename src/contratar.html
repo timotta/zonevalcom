@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{var:header_title}} - Assinar plano</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="js/script.js"></script>
+</head>
+
+<body>
+    {{include:src/_header.html}}
+
+    <main class="container">
+        <section class="contact">
+            <div class="section-header">
+                <h2>Assinar plano</h2>
+                <p id="plano-descricao">Plano selecionado: até 6 requisições por minuto</p>
+            </div>
+
+            <div id="login-section">
+                <div class="login-card">
+                    <p>Para assinar um plano, entre com sua conta Google:</p>
+                    <button type="button" class="btn btn-primary" id="google-login-btn">Entrar com Google</button>
+                    <p id="login-error" class="form-error" hidden></p>
+                </div>
+            </div>
+
+
+            <form id="contratar-form" class="contact-form" novalidate hidden>
+                <div class="form-group">
+                    <p id="identity-info"></p>
+                </div>
+                <div class="form-group" id="plano-select-section" hidden>
+                    <label>Plano:</label>
+                    <div class="duration-options" id="plan-options"></div>
+                </div>
+                <div class="form-group" id="duration-group">
+                    <label>Prazo do contrato:</label>
+                    <div class="duration-options">
+                        <label class="duration-option"><input type="radio" name="duration_months" value="3"><span>3 meses</span></label>
+                        <label class="duration-option"><input type="radio" name="duration_months" value="6"><span>6 meses</span><span class="duration-discount">−5%</span></label>
+                        <label class="duration-option"><input type="radio" name="duration_months" value="12" checked><span>12 meses</span><span class="duration-discount">−10%</span></label>
+                        <label class="duration-option"><input type="radio" name="duration_months" value="24"><span>24 meses</span><span class="duration-discount">−20%</span></label>
+                    </div>
+                </div>
+
+                <div class="form-group price-summary">
+                    <p>Mensalidade: <strong id="preco-mensal"></strong></p>
+                    <p id="preco-bruto-linha" class="no-discount" hidden>Sem desconto:
+                        <strong id="preco-bruto"></strong></p>
+                    <p class="discounted"><span id="preco-total-label">Total:</span>
+                        <strong id="preco-total"></strong></p>
+                </div>
+
+                <div class="form-group">
+                    <label for="f-name">Nome ou razão social:</label>
+                    <input type="text" id="f-name" name="name">
+                </div>
+                <div class="form-group">
+                    <label for="f-cpf_cnpj">CPF/CNPJ:</label>
+                    <input type="text" id="f-cpf_cnpj" name="cpf_cnpj">
+                </div>
+                <div class="form-group">
+                    <label for="f-email">Email:</label>
+                    <input type="email" id="f-email" name="email">
+                </div>
+                <div class="form-group">
+                    <label for="f-phone_number">Telefone:</label>
+                    <input type="text" id="f-phone_number" name="phone_number">
+                </div>
+                <div class="form-group">
+                    <label for="f-cep">CEP:</label>
+                    <input type="text" id="f-cep" name="cep">
+                </div>
+                <div class="form-group">
+                    <label for="f-street">Rua:</label>
+                    <input type="text" id="f-street" name="street">
+                </div>
+                <div class="form-group">
+                    <label for="f-neighborhood">Bairro:</label>
+                    <input type="text" id="f-neighborhood" name="neighborhood">
+                </div>
+                <div class="form-group">
+                    <label for="f-number">Número:</label>
+                    <input type="text" id="f-number" name="number">
+                </div>
+                <div class="form-group">
+                    <label for="f-complement">Complemento (opcional):</label>
+                    <input type="text" id="f-complement" name="complement">
+                </div>
+
+                <p id="form-error" class="form-error" hidden></p>
+                <button type="submit" class="btn btn-primary" id="submit-btn">Ir para o pagamento</button>
+            </form>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-container">
+            <p align="center">&copy; 2025 timotta. Todos os direitos reservados.</p>
+        </div>
+    </footer>
+
+    <script>
+        const MONTHLY_CENTS = { 6: 3999, 30: 5999, 120: 8999, 1200: 12999, 6000: 15999 };
+        const DISCOUNT_PCT = { 3: 0, 6: 5, 12: 10, 24: 20 };
+        // planos de teste local (R$ 1,00 e R$ 2,00 por mês): só aparecem
+        // rodando em localhost; em produção o backend também rejeita
+        // (LOCAL_PLANS_ENABLED)
+        const LOCAL_HOSTS = ['localhost', '127.0.0.1', '0.0.0.0', '::1'];
+        const IS_LOCAL = LOCAL_HOSTS.includes(window.location.hostname) ||
+            window.location.hostname.endsWith('.localhost');
+        if (IS_LOCAL) {
+            MONTHLY_CENTS[1] = 100;
+            MONTHLY_CENTS[2] = 200;
+        }
+        const TOKEN_KEY = 'zoneval_token';
+        const USER_KEY = 'zoneval_user';
+        const NONCE_KEY = 'oauth_nonce';
+        const PLANO_KEY = 'zoneval_plano';
+
+        function formatBRL(cents) {
+            return 'R$ ' + (cents / 100).toFixed(2).replace('.', ',');
+        }
+
+        function clearSession() {
+            sessionStorage.removeItem(TOKEN_KEY);
+            sessionStorage.removeItem(USER_KEY);
+        }
+
+        function selectedPlano() {
+            const checked = document.querySelector('input[name="plan_limit"]:checked');
+            if (checked) {
+                return parseInt(checked.value, 10);
+            }
+            // 1. querystring (botão "assinar" da home) ganha
+            const params = new URLSearchParams(window.location.search);
+            const p = parseInt(params.get('plano'), 10);
+            if (MONTHLY_CENTS.hasOwnProperty(p)) return p;
+            // 2. plano escolhido antes do login (Google não preserva a query
+            // no redirect de volta)
+            const stored = parseInt(sessionStorage.getItem(PLANO_KEY), 10);
+            return MONTHLY_CENTS.hasOwnProperty(stored) ? stored : 6;
+        }
+
+        function selectedMonths() {
+            const checked = document.querySelector('input[name="duration_months"]:checked');
+            return parseInt(checked.value, 10);
+        }
+
+        function updatePrice() {
+            const plano = selectedPlano();
+            const months = selectedMonths();
+            const monthly = MONTHLY_CENTS[plano];
+            const gross = monthly * months;
+            const discount = DISCOUNT_PCT[months];
+            const total = Math.round(gross * (100 - discount) / 100);
+            document.getElementById('preco-mensal').textContent = formatBRL(monthly);
+            const brutoLinha = document.getElementById('preco-bruto-linha');
+            brutoLinha.hidden = discount === 0;
+            if (discount > 0) {
+                document.getElementById('preco-bruto').textContent = formatBRL(gross);
+            }
+            document.getElementById('preco-total-label').textContent =
+                discount > 0 ? 'Total com desconto:' : 'Total:';
+            document.getElementById('preco-total').textContent =
+                formatBRL(total) + ' (' + months + ' meses)';
+        }
+
+        function showError(msg) {
+            const el = document.getElementById('form-error');
+            el.textContent = msg;
+            el.hidden = false;
+        }
+
+        function hideError() {
+            document.getElementById('form-error').hidden = true;
+        }
+
+        document.querySelectorAll('input[name="duration_months"]').forEach(function (radio) {
+            radio.addEventListener('change', updatePrice);
+        });
+
+        document.getElementById('contratar-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            hideError();
+
+            const required = ['name', 'cpf_cnpj', 'email', 'phone_number', 'cep', 'street', 'neighborhood', 'number'];
+            const labels = {
+                name: 'Nome ou razão social', cpf_cnpj: 'CPF/CNPJ', email: 'Email', phone_number: 'Telefone',
+                cep: 'CEP', street: 'Rua', neighborhood: 'Bairro', number: 'Número'
+            };
+            const data = {};
+            for (const field of required) {
+                const value = document.getElementById('f-' + field).value.trim();
+                if (!value) {
+                    showError('Preencha o campo obrigatório: ' + labels[field] + '.');
+                    return;
+                }
+                data[field] = value;
+            }
+            data.complement = document.getElementById('f-complement').value.trim();
+            // InfinitePay rejeita CEP/telefone fora do formato com um 422:
+            // valida aqui para explicar o problema antes de sair da página
+            if (data.cep.replace(/\D/g, '').length !== 8) {
+                showError('CEP inválido: informe os 8 dígitos (com ou sem hífen).');
+                return;
+            }
+            const phoneDigits = data.phone_number.replace(/\D/g, '');
+            if (phoneDigits.length < 10 || phoneDigits.length > 13) {
+                showError('Telefone inválido: informe DDD + número (10 a 13 dígitos, com ou sem +55).');
+                return;
+            }
+            data.plan_limit = selectedPlano();
+            data.duration_months = selectedMonths();
+
+            const btn = document.getElementById('submit-btn');
+            btn.disabled = true;
+            btn.textContent = 'Enviando...';
+
+            fetch('{{var:zoneval_api_host}}/orders', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + sessionStorage.getItem(TOKEN_KEY)
+                },
+                body: JSON.stringify(data)
+            }).then(function (response) {
+                return response.json().then(function (body) {
+                    if (response.ok) {
+                        window.location.href = body.url;
+                    } else if (response.status === 401) {
+                        sessionStorage.removeItem(TOKEN_KEY);
+                        sessionStorage.removeItem(USER_KEY);
+                        showLogin('Sua sessão expirou. Entre com o Google novamente.');
+                        btn.disabled = false;
+                        btn.textContent = 'Ir para o pagamento';
+                    } else if (response.status === 400) {
+                        // backend/gateway já devolvem mensagem específica em pt-BR
+                        // (ex.: "CPF inválido.", "CEP: está em formato inválido")
+                        showError((body && (body.error || body.message)) || 'Dados inválidos.');
+                        btn.disabled = false;
+                        btn.textContent = 'Ir para o pagamento';
+                    } else if (response.status >= 500) {
+                        showError('Erro temporário ao criar o pedido. Tente novamente em instantes.');
+                        btn.disabled = false;
+                        btn.textContent = 'Ir para o pagamento';
+                    } else {
+                        showError('Erro ao criar pedido: ' + ((body && (body.error || body.message)) || 'erro desconhecido'));
+                        btn.disabled = false;
+                        btn.textContent = 'Ir para o pagamento';
+                    }
+                });
+            }).catch(function () {
+                showError('Erro ao criar pedido: falha de comunicação com o servidor.');
+                btn.disabled = false;
+                btn.textContent = 'Ir para o pagamento';
+            });
+        });
+
+        const plano = selectedPlano();
+        sessionStorage.setItem(PLANO_KEY, String(plano));
+
+        function updatePlanoDescricao() {
+            const current = selectedPlano();
+            const teste = current === 1 || current === 2;
+            document.getElementById('plano-descricao').textContent = teste
+                ? 'Plano selecionado: TESTE ' + current + ' RPM - R$ ' +
+                  (MONTHLY_CENTS[current] / 100).toFixed(2).replace('.', ',') + ' por mês'
+                : 'Plano selecionado: até ' + current + ' requisições por minuto';
+        }
+
+        // selector de planos (local): mesmos cards do prazo; em produção a
+        // seção nem existe (o plano vem da querystring da home)
+        (function initPlanoSelect() {
+            if (!IS_LOCAL) return;
+            const section = document.getElementById('plano-select-section');
+            const box = document.getElementById('plan-options');
+            Object.keys(MONTHLY_CENTS).forEach(function (limit) {
+                const tier = parseInt(limit, 10);
+                const label = document.createElement('label');
+                label.className = 'duration-option';
+                const input = document.createElement('input');
+                input.type = 'radio';
+                input.name = 'plan_limit';
+                input.value = limit;
+                input.checked = tier === plano;
+                input.addEventListener('change', function () {
+                    sessionStorage.setItem(PLANO_KEY, input.value);
+                    updatePlanoDescricao();
+                    updatePrice();
+                });
+                const title = document.createElement('span');
+                title.textContent = tier === 1 || tier === 2
+                    ? 'TESTE ' + tier + ' RPM'
+                    : 'Até ' + tier + ' RPM';
+                const badge = document.createElement('span');
+                badge.className = 'duration-discount';
+                badge.textContent = formatBRL(MONTHLY_CENTS[tier]) + '/mês';
+                label.appendChild(input);
+                label.appendChild(title);
+                label.appendChild(badge);
+                box.appendChild(label);
+            });
+            section.hidden = false;
+        })();
+
+        updatePlanoDescricao();
+        prepareMenu();
+        updatePrice();
+
+        function showLogin(message) {
+            document.getElementById('contratar-form').hidden = true;
+            document.getElementById('login-section').hidden = false;
+            const errorEl = document.getElementById('login-error');
+            if (message) {
+                errorEl.textContent = message;
+                errorEl.hidden = false;
+            }
+        }
+
+        // primeira contratação: sem plano ativo, mostra a tabela/formulário
+        function showFirstPurchaseForm(user) {
+            document.getElementById('login-section').hidden = true;
+            document.getElementById('contratar-form').hidden = false;
+            document.getElementById('identity-info').textContent =
+                'Assinando como: ' + user.name + ' (' + user.email + ')';
+            const emailInput = document.getElementById('f-email');
+            emailInput.value = user.email;
+            emailInput.readOnly = true;
+            const nameInput = document.getElementById('f-name');
+            if (!nameInput.value) nameInput.value = user.name;
+            updatePrice();
+        }
+
+        document.getElementById('google-login-btn').addEventListener('click', function () {
+            // volta para esta página (com o plano na URL) após o login
+            sessionStorage.setItem('login_return_to', window.location.href);
+            const nonce = (window.crypto && crypto.randomUUID)
+                ? crypto.randomUUID()
+                : String(Math.random()) + String(Date.now());
+            sessionStorage.setItem(NONCE_KEY, nonce);
+            window.location.href = '{{var:zoneval_api_host}}/auth/google/start?nonce=' + encodeURIComponent(nonce);
+        });
+
+        // restores an existing session; without one the login gate stays up
+        (function restoreSession() {
+            const token = sessionStorage.getItem(TOKEN_KEY);
+            if (!token) {
+                showLogin();
+                return;
+            }
+            fetch('{{var:zoneval_api_host}}/auth/me', {
+                headers: { 'Authorization': 'Bearer ' + token }
+            }).then(function (response) {
+                if (response.status === 401 || response.status === 403) {
+                    // sessão rejeitada: limpa para não repetir o erro em
+                    // toda visita; falha transitória (rede/5xx) mantém
+                    clearSession();
+                    showLogin();
+                    return null;
+                }
+                if (!response.ok) throw new Error('session invalid');
+                return response.json();
+            }).then(function (user) {
+                if (!user) return null;
+                // o plano ativo (user_plans) é a fonte da validade e do
+                // preço pro-rata; sem plano ativo = primeira contratação.
+                // Com plano OU pedido pendente, o cliente vai para a Minha Conta
+                return fetch('{{var:zoneval_api_host}}/my/plan', {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                }).then(function (response) {
+                    if (response.status === 401 || response.status === 403) {
+                        clearSession();
+                        showLogin();
+                        return;
+                    }
+                    if (!response.ok) {
+                        // falha transitória: a sessão é válida (auth/me passou);
+                        // mantém a sessão e mostra o formulário — o backend
+                        // continua guardando plano/pendência no POST
+                        showFirstPurchaseForm(user);
+                        return;
+                    }
+                    return response.json().then(function (plan) {
+                        const pendings = plan.pending_orders || [];
+                        if (plan.active || pendings.length > 0) {
+                            window.location.href = '{{var:zoneval_path}}conta.html';
+                            return;
+                        }
+                        showFirstPurchaseForm(user);
+                    });
+                });
+            }).catch(function () {
+                // 401/403 do auth/me já limpou acima; falha de rede/5xx mantém
+                // a sessão — só mostra o portão de login sem destruí-la
+                showLogin();
+            });
+        })();
+
+        // botão "voltar" do navegador restaurando a página do cache: recheca
+        // o plano/pedidos — com plano ou pedido em aberto, vai para a Minha Conta
+        window.addEventListener('pageshow', function (event) {
+            if (!event.persisted) return;
+            const token = sessionStorage.getItem(TOKEN_KEY);
+            if (!token) return;
+            fetch('{{var:zoneval_api_host}}/my/plan', {
+                headers: { 'Authorization': 'Bearer ' + token }
+            }).then(function (response) {
+                return response.ok ? response.json() : null;
+            }).then(function (plan) {
+                if (plan && (plan.active || (plan.pending_orders || []).length > 0)) {
+                    window.location.href = '{{var:zoneval_path}}conta.html';
+                }
+            }).catch(function () { /* segue na página */ });
+        });
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>zoneval - Minha conta</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Source+Code+Pro&display=swap"
+        rel="stylesheet">
+    <script src="/js/script.js"></script>
+</head>
+
+<body>
+    <!-- start src/_header.html --><header class="header">
+    <div class="container header-container">
+        <a href="/" class="logo">
+            <!-- Placeholder for Logo Icon -->
+            <img src="/images/logo-smaller.png" alt="zoneval" />
+        </a>
+        <nav class="nav">
+            <a href="/#casosdeuso">casos de uso</a>
+            <a href="/#caracteristicas">características</a>
+            <a href="/#exemplo">exemplo</a>
+            <a href="/docs.html">documentação</a>
+            <a href="/#pricing">planos</a>
+            <a href="/#contact">contato</a>
+            <a href="/conta.html" id="login-menu-link">entrar</a>
+        </nav>
+        <button class="mobile-nav-toggle" aria-label="Toggle navigation">☰</button>
+    </div>
+</header><!-- end src/_header.html -->
+
+    <main>
+        <section class="contact">
+            <div class="container">
+                <div class="section-header">
+                    <span class="tag">Área do cliente</span>
+                    <h2>Minha conta</h2>
+                    <p id="identity-info"></p>
+                </div>
+
+                <!-- Sem sessão: pede login -->
+                <div id="state-login" class="status-state">
+                    <div class="login-card">
+                        <p>Entre com o Google para acessar suas credenciais e planos.</p>
+                        <p id="login-error" class="form-error" hidden></p>
+                        <button id="login-btn" class="btn btn-primary">Entrar com Google</button>
+                    </div>
+                </div>
+
+                <!-- Carregando -->
+                <div id="state-loading" class="status-state" hidden>
+                    <div class="login-card">
+                        <div class="loading-spinner"></div>
+                        <p>Carregando sua conta...</p>
+                    </div>
+                </div>
+
+                <div id="account-content" hidden>
+                    <div class="account-actions">
+                        <button id="logout-btn" class="btn btn-secondary">Sair</button>
+                    </div>
+
+                    <div id="pending-section" hidden>
+                        <div class="section-sub-header">
+                            <h3>Pagamento em aberto</h3>
+                        </div>
+                        <div id="pending-list"></div>
+                        <p class="warning note-center">O link de pagamento continua válido: se você pagar
+                            depois de cancelar, o plano ainda será ativado.</p>
+                    </div>
+
+                    <div id="credentials-section" hidden>
+                        <div class="section-sub-header">
+                            <h3>Suas credenciais</h3>
+                        </div>
+                        <div id="credentials-list" class="account-card credentials-card"></div>
+                        <p class="create-wrap">
+                            <button id="create-btn" class="btn btn-primary">Criar credencial</button>
+                        </p>
+                        <p id="credentials-limit" class="warning note-center" hidden>
+                            Limite de 10 credenciais ativas atingido. Exclua uma credencial
+                            para poder criar outra.
+                        </p>
+                    </div>
+
+                    <div class="section-sub-header">
+                        <h3>Seu plano</h3>
+                    </div>
+                    <div id="plan-info"></div>
+
+                    <div id="plan-change" hidden>
+                        <div id="extend-section">
+                            <div class="section-sub-header">
+                                <h3>Extender plano</h3>
+                            </div>
+                            <div class="change-grid" id="extend-options"></div>
+                        </div>
+                        <div id="upgrade-section">
+                            <div class="section-sub-header">
+                                <h3>Upgrade de plano</h3>
+                            </div>
+                            <div class="change-grid" id="upgrade-options"></div>
+                        </div>
+                    </div>
+
+                    <p id="account-error" class="form-error note-center" hidden></p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-container">
+            <p align="center">&copy; 2025 timotta. Todos os direitos reservados.</p>
+        </div>
+    </footer>
+
+    <script>
+        const TOKEN_KEY = 'zoneval_token';
+        const USER_KEY = 'zoneval_user';
+        const NONCE_KEY = 'oauth_nonce';
+        const RETURN_TO_KEY = 'login_return_to';
+        // 36 pontos = mesmo comprimento de um UUID: o valor não muda de
+        // tamanho ao clicar em Mostrar/Ocultar
+        const SECRET_MASK = '••••••••••••••••••••••••••••••••••••';
+        // espelho do backend (credential_service::MAX_ACTIVE_CREDENTIALS)
+        const MAX_ACTIVE_CREDENTIALS = 10;
+        // espelho da tabela de preços (plans.rs no backend), incluindo os
+        // tiers de teste local (1/2 RPM) para a prévia de upgrade/extensão
+        const MONTHLY_CENTS = { 1: 100, 2: 200, 6: 3999, 30: 5999, 120: 8999, 1200: 12999, 6000: 15999 };
+        const DISCOUNT_PCT = { 3: 0, 6: 5, 12: 10, 24: 20 };
+
+        function token() {
+            return sessionStorage.getItem(TOKEN_KEY);
+        }
+
+        function clearSession() {
+            sessionStorage.removeItem(TOKEN_KEY);
+            sessionStorage.removeItem(USER_KEY);
+        }
+
+        function showLogin(message) {
+            document.getElementById('state-login').hidden = false;
+            document.getElementById('state-loading').hidden = true;
+            document.getElementById('account-content').hidden = true;
+            var errorEl = document.getElementById('login-error');
+            errorEl.hidden = !message;
+            errorEl.textContent = message || '';
+        }
+
+        function showLoading() {
+            document.getElementById('state-login').hidden = true;
+            document.getElementById('state-loading').hidden = false;
+            document.getElementById('account-content').hidden = true;
+        }
+
+        function showAccount(user) {
+            document.getElementById('state-login').hidden = true;
+            document.getElementById('state-loading').hidden = true;
+            document.getElementById('account-content').hidden = false;
+            document.getElementById('identity-info').textContent =
+                user.name + ' (' + user.email + ')';
+        }
+
+        function showError(message) {
+            const el = document.getElementById('account-error');
+            el.textContent = message;
+            el.hidden = false;
+        }
+
+        function apiGet(path) {
+            return fetch('https://api.zoneval.com' + path, {
+                headers: { 'Authorization': 'Bearer ' + token() }
+            }).then(function (response) {
+                if (response.status === 401) throw new Error('unauthorized');
+                return response.json().then(function (body) {
+                    if (!response.ok) throw new Error(body.error || body.message || 'erro');
+                    return body;
+                });
+            });
+        }
+
+        function formatDate(iso) {
+            return new Date(iso).toLocaleDateString('pt-BR');
+        }
+
+        function formatBRL(cents) {
+            return 'R$ ' + (cents / 100).toFixed(2).replace('.', ',');
+        }
+
+        function remainingDays(validUntil) {
+            return Math.max(0, Math.ceil((new Date(validUntil) - Date.now()) / 86400000));
+        }
+
+        function upgradePriceCents(currentLimit, targetLimit, days) {
+            // espelho da fórmula do backend (plans::upgrade_charge_cents):
+            // diferença diária entre tiers, mínimo R$ 1,00
+            const diff = MONTHLY_CENTS[targetLimit] - MONTHLY_CENTS[currentLimit];
+            if (diff <= 0) return null;
+            return Math.max(100, Math.round(diff * days / 30));
+        }
+
+        function postPlanChange(path, body) {
+            fetch('https://api.zoneval.com' + path, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + token()
+                },
+                body: JSON.stringify(body)
+            }).then(function (response) {
+                if (response.status === 401) {
+                    clearSession();
+                    showLogin();
+                    return null;
+                }
+                return response.json().then(function (respBody) {
+                    if (response.ok && respBody.url) {
+                        window.location.href = respBody.url;
+                    } else {
+                        showError((respBody && (respBody.error || respBody.message)) || 'erro');
+                    }
+                    return null;
+                });
+            }).catch(function () {
+                showError('Falha de comunicação com o servidor.');
+            });
+        }
+
+        function changeCard(title, priceText, note, btnText, onClick) {
+            const card = document.createElement('div');
+            card.className = 'change-card';
+            const titleEl = document.createElement('div');
+            titleEl.className = 'change-title';
+            titleEl.textContent = title;
+            const priceEl = document.createElement('div');
+            priceEl.className = 'change-price';
+            priceEl.textContent = priceText;
+            const noteEl = document.createElement('div');
+            noteEl.className = 'change-note';
+            noteEl.textContent = note;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-primary';
+            btn.textContent = btnText;
+            btn.addEventListener('click', onClick);
+            card.appendChild(titleEl);
+            card.appendChild(priceEl);
+            card.appendChild(noteEl);
+            card.appendChild(btn);
+            return card;
+        }
+
+        function renderPlanChangeCards(plan) {
+            // só sem pedido pendente: enquanto houver pagamento em aberto,
+            // upgrade/extensão ficam indisponíveis
+            const currentLimit = plan.plan_limit;
+            const days = remainingDays(plan.valid_until);
+            const upgrades = document.getElementById('upgrade-options');
+            const extendsBox = document.getElementById('extend-options');
+            upgrades.innerHTML = '';
+            extendsBox.innerHTML = '';
+
+            const tiers = Object.keys(MONTHLY_CENTS).map(Number)
+                // 2 RPM (teste local) só é opção de upgrade para quem tem 1 RPM;
+                // o plano atual e inferiores não viram card (sem downgrade)
+                .filter(function (tier) {
+                    return tier > currentLimit &&
+                        tier !== 1 && (tier !== 2 || currentLimit < 2);
+                })
+                .sort(function (a, b) { return a - b; });
+            tiers.forEach(function (tier) {
+                const tierLabel = tier <= 2
+                    ? 'TESTE ' + tier + ' RPM'
+                    : 'Até ' + tier + ' RPM';
+                upgrades.appendChild(changeCard(
+                    tierLabel,
+                    formatBRL(upgradePriceCents(currentLimit, tier, days)),
+                    'mantém a validade',
+                    'Assinar upgrade',
+                    function () {
+                        postPlanChange('/plan/upgrade', { target_plan_limit: tier });
+                    }
+                ));
+            });
+            // sem opções de upgrade (tier máximo): seção some
+            document.getElementById('upgrade-section').hidden = tiers.length === 0;
+
+            [3, 6, 12, 24].forEach(function (months) {
+                const total = Math.round(
+                    MONTHLY_CENTS[currentLimit] * months * (100 - DISCOUNT_PCT[months]) / 100
+                );
+                const newValid = new Date(plan.valid_until);
+                // setMonth transborda fim de mês (31/jan + 3 → 1/mai):
+                // limita ao último dia do mês alvo, como o chrono do backend
+                const target = newValid.getMonth() + months;
+                const lastDay = new Date(newValid.getFullYear(), target + 1, 0).getDate();
+                newValid.setMonth(target, Math.min(newValid.getDate(), lastDay));
+                const note = (DISCOUNT_PCT[months] > 0 ? DISCOUNT_PCT[months] + '% off · ' : '') +
+                    'nova validade: ' + newValid.toLocaleDateString('pt-BR');
+                extendsBox.appendChild(changeCard(
+                    '+' + months + ' meses',
+                    formatBRL(total),
+                    note,
+                    'Adicionar',
+                    function () {
+                        postPlanChange('/plan/extend', { duration_months: months });
+                    }
+                ));
+            });
+        }
+
+        function credentialCard(credential) {
+            const div = document.createElement('div');
+            div.className = 'credential';
+
+            // linha 1: API Key
+            const keyRow = document.createElement('div');
+            keyRow.className = 'credential-row';
+            const keyLabel = document.createElement('label');
+            keyLabel.textContent = 'API Key:';
+            const keyValue = document.createElement('code');
+            keyValue.className = 'credential-value';
+            keyValue.textContent = credential.api_key;
+            keyRow.appendChild(keyLabel);
+            keyRow.appendChild(keyValue);
+            div.appendChild(keyRow);
+
+            // linha 2: API Secret mascarado + Copiar + Mostrar
+            const secretRow = document.createElement('div');
+            secretRow.className = 'credential-row';
+            const secretLabel = document.createElement('label');
+            secretLabel.textContent = 'API Secret:';
+            const secretValue = document.createElement('code');
+            secretValue.className = 'credential-value';
+            secretValue.dataset.real = credential.api_secret;
+            secretValue.textContent = SECRET_MASK;
+            secretRow.appendChild(secretLabel);
+            secretRow.appendChild(secretValue);
+
+            const copy = document.createElement('button');
+            copy.className = 'btn btn-secondary copy-btn';
+            copy.textContent = 'Copiar';
+            copy.addEventListener('click', function () {
+                navigator.clipboard.writeText(secretValue.dataset.real).then(function () {
+                    copy.textContent = 'Copiado!';
+                    setTimeout(function () { copy.textContent = 'Copiar'; }, 2000);
+                });
+            });
+            secretRow.appendChild(copy);
+
+            const reveal = document.createElement('button');
+            reveal.className = 'btn btn-secondary copy-btn reveal-btn';
+            reveal.textContent = 'Mostrar';
+            reveal.addEventListener('click', function () {
+                const revealed = secretValue.dataset.revealed === 'true';
+                secretValue.dataset.revealed = revealed ? 'false' : 'true';
+                secretValue.textContent = revealed ? SECRET_MASK : secretValue.dataset.real;
+                reveal.textContent = revealed ? 'Mostrar' : 'Ocultar';
+            });
+            secretRow.appendChild(reveal);
+            div.appendChild(secretRow);
+
+            // linha 3: Excluir
+            const actions = document.createElement('div');
+            actions.className = 'credential-actions';
+
+            const del = document.createElement('button');
+            del.className = 'btn btn-secondary delete-btn';
+            del.textContent = 'Excluir';
+            del.addEventListener('click', function () {
+                if (!window.confirm('Excluir esta credencial? Ela para de funcionar imediatamente.')) return;
+                fetch('https://api.zoneval.com/my/credentials/' + credential.api_key, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': 'Bearer ' + token() }
+                }).then(function (response) {
+                    if (response.status === 401) {
+                        clearSession();
+                        showLogin();
+                        return;
+                    }
+                    return response.json().then(function (body) {
+                        if (response.ok) {
+                            loadAccount();
+                        } else {
+                            showError((body && (body.error || body.message)) ||
+                                'Falha ao excluir a credencial. Tente novamente.');
+                        }
+                    });
+                }).catch(function () {
+                    showError('Falha de comunicação com o servidor.');
+                });
+            });
+
+            actions.appendChild(del);
+            div.appendChild(actions);
+            return div;
+        }
+
+        function pendingDescription(pending) {
+            if (pending.kind === 'upgrade') {
+                return 'Upgrade para até ' + pending.plan_limit + ' RPM';
+            }
+            if (pending.kind === 'extend') {
+                return 'Extensão do plano: +' + pending.duration_months + ' meses';
+            }
+            return 'Assinatura: até ' + pending.plan_limit + ' RPM por ' +
+                pending.duration_months + ' meses';
+        }
+
+        // enquanto houver pedido em aberto, pergunta ao servidor (a cada 15s)
+        // se o pagamento já caiu — cobre o caso de o webhook não chegar
+        var pendingPollTimer = null;
+
+        function stopPendingPoll() {
+            if (pendingPollTimer) {
+                clearInterval(pendingPollTimer);
+                pendingPollTimer = null;
+            }
+        }
+
+        function startPendingPoll(pendings) {
+            stopPendingPoll();
+                pendingPollTimer = setInterval(function () {
+                    if (!token()) {
+                        stopPendingPoll();
+                        return;
+                    }
+                    // tab hidden: skip this tick but keep the poll alive so the
+                    // webhook safety net survives a Pix paid in another tab
+                    if (document.hidden) {
+                        return;
+                    }
+                var checks = pendings.map(function (pending) {
+                    return fetch('https://api.zoneval.com/my/orders/' + pending.order_id + '/check', {
+                        method: 'POST',
+                        headers: { 'Authorization': 'Bearer ' + token() }
+                    }).then(function (response) {
+                        if (response.status === 401) {
+                            clearSession();
+                            showLogin();
+                            stopPendingPoll();
+                            return null;
+                        }
+                        return response.json();
+                    }).catch(function () {
+                        return null;
+                    });
+                });
+                Promise.all(checks).then(function (results) {
+                    if (results.some(function (result) {
+                        return result && result.paid === true;
+                    })) {
+                        loadAccount();
+                    }
+                });
+            }, 15000);
+        }
+
+        function renderPlan(plan) {
+            const pendingSection = document.getElementById('pending-section');
+            const pendings = plan.pending_orders || [];
+
+            if (pendings.length > 0) {
+                // pagamentos em aberto: sem upgrade/extensão até resolver
+                const list = document.getElementById('pending-list');
+                list.innerHTML = '';
+                pendings.forEach(function (pending) {
+                    const card = document.createElement('div');
+                    card.className = 'account-card pending-order';
+                    const text = document.createElement('p');
+                    text.textContent = pendingDescription(pending) + ' — ' +
+                        (pending.checkout_url
+                            ? 'R$ ' + (pending.price_cents / 100).toFixed(2).replace('.', ',')
+                            : '') +
+                        ' (pedido de ' + formatDate(pending.created_at) + ')';
+                    card.appendChild(text);
+
+                    const actions = document.createElement('div');
+                    actions.className = 'credential-actions';
+
+                    if (pending.checkout_url) {
+                        const pay = document.createElement('button');
+                        pay.type = 'button';
+                        pay.className = 'btn btn-primary';
+                        pay.textContent = 'Concluir pagamento';
+                        pay.addEventListener('click', function () {
+                            window.location.href = pending.checkout_url;
+                        });
+                        actions.appendChild(pay);
+                    }
+
+                    const cancel = document.createElement('button');
+                    cancel.type = 'button';
+                    cancel.className = 'btn btn-secondary';
+                    cancel.textContent = 'Cancelar pedido';
+                    cancel.addEventListener('click', function () {
+                        if (!window.confirm('Cancelar este pedido?')) return;
+                        fetch('https://api.zoneval.com/my/orders/' + pending.order_id + '/cancel', {
+                            method: 'POST',
+                            headers: { 'Authorization': 'Bearer ' + token() }
+                        }).then(function (response) {
+                            if (response.status === 401) {
+                                clearSession();
+                                showLogin();
+                                return;
+                            }
+                            return response.json().then(function (body) {
+                                if (response.ok) {
+                                    loadAccount();
+                                } else {
+                                    showError((body && (body.error || body.message)) ||
+                                        'Falha ao cancelar o pedido. Tente novamente.');
+                                }
+                            });
+                        }).catch(function () {
+                            showError('Falha de comunicação com o servidor.');
+                        });
+                    });
+                    actions.appendChild(cancel);
+
+                    card.appendChild(actions);
+                    list.appendChild(card);
+                });
+                pendingSection.hidden = false;
+                document.getElementById('plan-change').hidden = true;
+                startPendingPoll(pendings);
+            } else {
+                pendingSection.hidden = true;
+                stopPendingPoll();
+                document.getElementById('plan-change').hidden = !plan.active;
+            }
+
+            const info = document.getElementById('plan-info');
+            info.innerHTML = '';
+            const div = document.createElement('div');
+            div.className = 'account-card plan-card';
+            if (plan.active) {
+                const tier = document.createElement('p');
+                const strong = document.createElement('strong');
+                strong.textContent = 'Até ' + plan.plan_limit + ' RPM';
+                tier.appendChild(strong);
+                const validity = document.createElement('p');
+                validity.textContent = 'válida até ' + formatDate(plan.valid_until) +
+                    ' (' + remainingDays(plan.valid_until) + ' dias restantes)';
+                div.appendChild(tier);
+                div.appendChild(validity);
+                info.appendChild(div);
+                document.getElementById('credentials-section').hidden = false;
+                document.getElementById('create-btn').hidden = false;
+                renderPlanChangeCards(plan);
+            } else {
+                const p = document.createElement('p');
+                p.textContent = 'Nenhum plano ativo.';
+                const link = document.createElement('a');
+                link.href = '/contratar.html';
+                link.textContent = 'Assinar um plano';
+                p.appendChild(document.createTextNode(' — '));
+                p.appendChild(link);
+                div.appendChild(p);
+                info.appendChild(div);
+                // sem plano ativo não há credenciais governadas por plano
+                document.getElementById('credentials-section').hidden = true;
+                document.getElementById('create-btn').hidden = true;
+            }
+        }
+
+        function renderCredentials(credentials) {
+            const list = document.getElementById('credentials-list');
+            list.innerHTML = '';
+
+            if (!credentials.length) {
+                const p = document.createElement('p');
+                p.textContent = 'Nenhuma credencial ativa.';
+                list.appendChild(p);
+            }
+
+            credentials.forEach(function (credential) {
+                list.appendChild(credentialCard(credential));
+            });
+
+            // no limite, o backend rejeitaria a criação (400): desabilita o
+            // botão e explica o motivo
+            const atLimit = credentials.length >= MAX_ACTIVE_CREDENTIALS;
+            document.getElementById('create-btn').disabled = atLimit;
+            document.getElementById('credentials-limit').hidden = !atLimit;
+        }
+
+        function createCredential() {
+            fetch('https://api.zoneval.com/my/credentials', {
+                method: 'POST',
+                headers: { 'Authorization': 'Bearer ' + token() }
+            }).then(function (response) {
+                if (response.status === 401) {
+                    clearSession();
+                    showLogin();
+                    return null;
+                }
+                return response.json().then(function (body) {
+                    if (response.status === 201) {
+                        loadAccount();
+                    } else {
+                        showError((body && (body.error || body.message)) || 'erro');
+                    }
+                    return null;
+                });
+            }).catch(function () {
+                showError('Falha de comunicação com o servidor.');
+            });
+        }
+
+        document.getElementById('create-btn').addEventListener('click', createCredential);
+
+        function loadAccount() {
+            showLoading();
+            Promise.all([
+                apiGet('/auth/me'),
+                apiGet('/my/plan'),
+                apiGet('/my/credentials')
+            ]).then(function (results) {
+                showAccount(results[0]);
+                renderPlan(results[1]);
+                renderCredentials(results[2]);
+            }).catch(function (e) {
+                if (e && e.message === 'unauthorized') {
+                    clearSession();
+                    showLogin('Sua sessão expirou. Entre novamente.');
+                } else {
+                    showLogin('Não foi possível carregar sua conta agora. Tente novamente.');
+                }
+            });
+        }
+
+        document.getElementById('login-btn').addEventListener('click', function () {
+            sessionStorage.setItem(RETURN_TO_KEY, window.location.href);
+            const nonce = (window.crypto && crypto.randomUUID)
+                ? crypto.randomUUID()
+                : String(Math.random()) + String(Date.now());
+            sessionStorage.setItem(NONCE_KEY, nonce);
+            window.location.href = 'https://api.zoneval.com/auth/google/start?nonce=' + encodeURIComponent(nonce);
+        });
+
+        document.getElementById('logout-btn').addEventListener('click', function () {
+            clearSession();
+            window.location.href = '/';
+        });
+
+        prepareMenu();
+
+        if (!token()) {
+            showLogin();
+        } else {
+            loadAccount();
+
+        // Back button after navigating to the checkout: the browser restores
+        // this page from the back/forward cache with the OLD dom (no pending
+        // card, change sections still visible). Re-fetch everything so the
+        // pending order shows up.
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                loadAccount();
+            }
+        });
+        }
+    </script>
+</body>
+
+</html>
